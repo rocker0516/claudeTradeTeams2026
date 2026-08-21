@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 建立新程式碼庫 `autotrader`，跑起一個 24/7 影子程序：接 Bybit 公開 WS（kline/BBO/trades/爆倉）、產生多時間框架 bar-confirm 事件（含 3h 聚合）、監控新鮮度、全量落地 jsonl、每 5 分鐘產出心跳、Telegram 告警。不下單。
+**Goal:** 建立新程式碼庫 `autotrader`，跑起一個 24/7 影子程序：接 Bybit 公開 WS（kline/BBO/trades/爆倉）、產生多時間框架 bar-confirm 事件（含 3h 聚合）、監控新鮮度、全量落地 jsonl、每 5 分鐘產出心跳、Discord 告警。不下單。
 
 **Architecture:** 單一 asyncio 程序。純函式解析/聚合邏輯與 IO 薄殼分離（測試只測純邏輯，WS 連線用手動煙霧測試驗證）。所有路徑從 config 讀且絕對化。
 
-**Tech Stack:** Python 3.10（Windows、pip + .venv）、`websockets`、`aiohttp`（REST 補洞與 Telegram）、`PyYAML`、`pytest`。
+**Tech Stack:** Python 3.10（Windows、pip + .venv）、`websockets`、`aiohttp`（REST 補洞與 Discord）、`PyYAML`、`pytest`。
 
 ## Global Constraints
 
@@ -29,7 +29,7 @@
 - Test: `tests/test_config.py`
 
 **Interfaces:**
-- Produces: `load_config(path: str | None = None) -> Config`；`Config` 為 dataclass：`root: Path`（絕對）、`symbols: list[str]`、`kline_intervals: list[str]`（["5","15","30","60"]）、`data_dir: Path`、`journal_dir: Path`（皆絕對，由 root 推導）、`telegram_token: str`、`telegram_chat_id: str`、`staleness_kline_sec: int`(90)、`staleness_bbo_sec: int`(30)
+- Produces: `load_config(path: str | None = None) -> Config`；`Config` 為 dataclass：`root: Path`（絕對）、`symbols: list[str]`、`kline_intervals: list[str]`（["5","15","30","60"]）、`data_dir: Path`、`journal_dir: Path`（皆絕對，由 root 推導）、`discord_webhook: str`、`staleness_kline_sec: int`(90)、`staleness_bbo_sec: int`(30)
 
 - [ ] **Step 1: 建 repo 與虛擬環境**
 
@@ -73,8 +73,7 @@ def test_load_config_paths_absolute(tmp_path):
     cfg_file.write_text(
         "root: " + str(tmp_path) + "\n"
         "symbols: [BTCUSDT]\n"
-        "telegram_token: ''\n"
-        "telegram_chat_id: ''\n",
+        "discord_webhook: ''\n",
         encoding="utf-8")
     cfg = load_config(str(cfg_file))
     assert cfg.root.is_absolute()
@@ -97,8 +96,7 @@ import yaml
 class Config:
     root: Path
     symbols: list[str]
-    telegram_token: str
-    telegram_chat_id: str
+    discord_webhook: str
     kline_intervals: list[str] = field(default_factory=lambda: ["5", "15", "30", "60"])
     staleness_kline_sec: int = 90
     staleness_bbo_sec: int = 30
@@ -115,7 +113,7 @@ def load_config(path: str | None = None) -> Config:
     return Config(**raw)
 ```
 
-`config/config.yaml` 實際內容：`root: C:\Users\User\Desktop\python\autotrader`、三幣、telegram 欄位留空字串（M1 Task 3 填）。
+`config/config.yaml` 實際內容：`root: C:\Users\User\Desktop\python\autotrader`、三幣、`discord_webhook` 留空字串（M1 Task 3 由 secrets.yaml 覆蓋）。
 
 - [ ] **Step 6: 跑測試通過後 commit**
 
@@ -188,16 +186,16 @@ class Journal:
 
 ---
 
-### Task 3: Telegram 告警器
+### Task 3: Discord 告警器
 
 **Files:**
-- Create: `autotrader/alerts.py`, `config/secrets.yaml`（gitignored，放 token/chat_id）
+- Create: `autotrader/alerts.py`, `config/secrets.yaml`（gitignored，放 webhook URL）
 - Test: `tests/test_alerts.py`
 
 **Interfaces:**
-- Produces: `Alerter(token, chat_id, journal: Journal)`；`await alerter.send(text: str, dedup_key: str | None = None) -> bool`。同 `dedup_key` 30 分鐘內只發一次（防告警洪水）；發送失敗不 raise、寫 `system` journal。`token` 為空字串時走 no-op（測試/無網環境）。
+- Produces: `Alerter(webhook: str, journal: Journal)`；`await alerter.send(text: str, dedup_key: str | None = None) -> bool`。同 `dedup_key` 30 分鐘內只發一次（防告警洪水）；發送失敗不 raise、寫 `system` journal。`webhook` 為空字串時走 no-op（測試/無網環境）。
 
-- [ ] **Step 1: 使用者動作（人工）**：用 @BotFather 建 bot 拿 token、對 bot 發訊後從 `getUpdates` 拿 chat_id，填入 `config/secrets.yaml`（格式 `telegram_token: "..."`、`telegram_chat_id: "..."`）。`load_config` 在此步擴充：若 `config/secrets.yaml` 存在則覆蓋同名欄位。
+- [ ] **Step 1: 使用者動作（人工）**：在 Discord 伺服器建一個私人頻道 → 頻道設定 → 整合 → Webhook → 建立並複製 URL，填入 `config/secrets.yaml`（格式 `discord_webhook: "https://discord.com/api/webhooks/..."`）。`load_config` 在此步擴充：若 `config/secrets.yaml` 存在則覆蓋同名欄位。
 
 - [ ] **Step 2: 寫失敗測試（dedup 純邏輯，不打網路）**
 
@@ -211,7 +209,7 @@ class FakeClock:
 def test_dedup_suppresses_within_window(tmp_path):
     from autotrader.journal import Journal
     clock = FakeClock()
-    a = Alerter("", "", Journal(tmp_path), clock=clock)
+    a = Alerter("", Journal(tmp_path), clock=clock)
     assert a._should_send("k1") is True
     assert a._should_send("k1") is False          # 同 key 立即重發 → 壓掉
     clock.t += 1801
@@ -230,8 +228,8 @@ import aiohttp
 class Alerter:
     DEDUP_SEC = 1800
 
-    def __init__(self, token: str, chat_id: str, journal, clock=time.time):
-        self.token, self.chat_id, self.journal, self.clock = token, chat_id, journal, clock
+    def __init__(self, webhook: str, journal, clock=time.time):
+        self.webhook, self.journal, self.clock = webhook, journal, clock
         self._last: dict[str, float] = {}
 
     def _should_send(self, dedup_key: str | None) -> bool:
@@ -247,20 +245,19 @@ class Alerter:
         if not self._should_send(dedup_key):
             return False
         self.journal.write("system", {"event": "alert", "text": text})
-        if not self.token:
+        if not self.webhook:
             return True
-        url = f"https://api.telegram.org/bot{self.token}/sendMessage"
         try:
             async with aiohttp.ClientSession() as s:
-                async with s.post(url, json={"chat_id": self.chat_id, "text": text},
+                async with s.post(self.webhook, json={"content": text},
                                   timeout=aiohttp.ClientTimeout(total=10)) as r:
-                    return r.status == 200
+                    return r.status in (200, 204)   # Discord webhook 成功回 204
         except Exception as e:
             self.journal.write("system", {"event": "alert_send_failed", "error": str(e)})
             return False
 ```
 
-- [ ] **Step 5: 測試通過 → Commit** `feat: telegram alerter with dedup`
+- [ ] **Step 5: 測試通過 → Commit** `feat: discord alerter with dedup`
 - [ ] **Step 6: 煙霧測試（人工）**：`python -c "...send('autotrader alive')"` 手機收到訊息。
 
 ---
@@ -517,9 +514,9 @@ class MarketState:
 - Consumes: `BybitParser`、`MarketState`、`Journal`、`Alerter`、`Config`
 - Produces: `Feed(cfg, journal, alerter)`：
   - `await feed.run(on_bar: Callable[[BarConfirm], None])`——主迴圈：連線→訂閱→逐訊息 parse→更新 MarketState→confirm 事件呼叫 `on_bar`→原始訊息寫 `feed_raw.{類別}` journal
-  - 斷線指數退避重連（1s 起、上限 60s），重連寫 system journal＋Telegram 告警（dedup_key="ws_reconnect"）
+  - 斷線指數退避重連（1s 起、上限 60s），重連寫 system journal＋Discord 告警（dedup_key="ws_reconnect"）
   - `subscribe_topics(cfg) -> list[str]` 純函式：由 config 產生 topic 清單
-  - 每 300s 寫產出心跳：`{"event":"heartbeat", "counts": {"kline":n,...}}` 到 system journal；**任一流計數為 0 → Telegram 告警**（這是七週沉默事故的疫苗）
+  - 每 300s 寫產出心跳：`{"event":"heartbeat", "counts": {"kline":n,...}}` 到 system journal；**任一流計數為 0 → Discord 告警**（這是七週沉默事故的疫苗）
 
 - [ ] **Step 1: 寫失敗測試（topic 產生器）**
 
@@ -530,7 +527,7 @@ from pathlib import Path
 
 def test_subscribe_topics():
     cfg = Config(root=Path("C:/x"), symbols=["BTCUSDT", "ETHUSDT"],
-                 telegram_token="", telegram_chat_id="")
+                 discord_webhook="")
     t = subscribe_topics(cfg)
     assert "kline.15.BTCUSDT" in t and "kline.60.ETHUSDT" in t
     assert "orderbook.1.BTCUSDT" in t and "publicTrade.ETHUSDT" in t
@@ -624,7 +621,7 @@ from pathlib import Path
 
 def test_check_staleness_flags_only_exceeded():
     cfg = Config(root=Path("C:/x"), symbols=["BTCUSDT"],
-                 telegram_token="", telegram_chat_id="")
+                 discord_webhook="")
     stal = {"kline": 91.0, "bbo": 5.0, "trade": 999.0}
     assert check_staleness(stal, cfg) == ["kline"]   # trade 無閾值,bbo 未超
 ```
@@ -645,7 +642,7 @@ def check_staleness(stal: dict, cfg) -> list[str]:
 async def amain():
     cfg = load_config()
     journal = Journal(cfg.journal_dir)
-    alerter = Alerter(cfg.telegram_token, cfg.telegram_chat_id, journal)
+    alerter = Alerter(cfg.discord_webhook, journal)
     feed = Feed(cfg, journal, alerter)
     journal.write("system", {"event": "boot", "mode": "shadow"})
     await alerter.send("autotrader shadow 啟動")
