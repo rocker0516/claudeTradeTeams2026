@@ -1,109 +1,118 @@
-# M5-R: 策略研究協議＋第一批預註冊假設
+# M5-R: 策略研究協議＋第一批預註冊假設（v2）
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. R0 系列是工程任務照常執行；H 系列是研究假設——**規格已凍結，實作者只准照規格實作與回報數字，不准調參、不准加變體、不准因結果難看而「修理」規格**。任何規格歧義回報 controller 裁決，不得自行解釋。
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans. R0 系列是工程任務照常執行；A/B 系列是研究假設——**規格已凍結，實作者只准照規格實作與回報數字，不准調參、不准加變體、不准因結果難看而「修理」規格**。規格歧義回報 controller 裁決。
 
-**Goal:** 在 M5（主網真錢）之前，用已建成的同鏈回測掛具跑一批預先註冊的策略假設，找出能通過四門檻的策略；找不到就誠實地繼續掛煙霧策略並研究下一批。testnet 驗收週照跑不受影響。
+**Goal:** 在 M5（主網真錢）之前找出能通過四門檻的策略。**方法論核心（v2 修訂）：進場與出場分離判斷**——先用標準化持有期評估進場訊號有沒有 alpha（階段 A），再對有 alpha 的進場獨立研究出場/止損（階段 B），最後才組合成完整策略走全鏈回測與門檻（階段 C）。testnet 驗收週照跑不受影響。
+
+**v2 修訂記錄（2026-08-23，使用者裁定）：**
+1. **舊研究的結論不作為任何評判標準。**理由：舊研究把進場與出場耦合評判，出場設計缺陷可以（且已被證實曾經）反轉整條策略線的判決——因此其「死線/倖存/特徵有效性」結論皆不可靠。舊資料資產照用（K 線/funding/倉位比等原始資料無此問題），舊「結論」僅止於背景參考，不得出現在假設先驗、不得影響判讀。
+2. **止損（出場）與進場分開判斷**，成為研究方法的骨架（階段 A/B 設計）。
 
 ---
 
-## 第一部分：研究協議（憲法，適用於本批與未來所有批次）
+## 第一部分：研究協議（憲法）
 
-### 資料窗與統計純潔性帳本
+### 資料窗
 
-| 時段 | 狀態 | 用途 |
-|---|---|---|
-| 2024-01 ~ 2025-12 | 舊研究已重度開採（多條死線） | **開發窗**——新假設在此開發；已開採意味 in-sample 樂觀偏誤更高，判讀時自知 |
-| 2026-01 ~ 2026-06 | 半汙染（慢因子線燒過一次、onchain 篩查掃過） | holdout 前段——與舊死線家族不同的假設可用，判讀打折並註明 |
-| 2026-07 ~ 現在 | 乾淨 | **holdout 後段**——每條假設只准看一次 |
-| 現在以後（testnet paper） | 永遠乾淨 | 第四門檻的實測場 |
+| 時段 | 用途 |
+|---|---|
+| 2024-01 ~ 2025-12 | **開發窗**（階段 A/B 全在此進行） |
+| 2026-01 ~ 2026-08 | **holdout**——只有階段 C 的完整策略可動用，每條組合策略一次機會 |
+| 現在以後（testnet paper） | 第四門檻實測場，永遠乾淨 |
 
-**Holdout 規則**：開發窗內可以看結果、可以棄線，但**一條假設進 holdout 只有一次機會**——FAIL 即該線終結，不准回頭調參再試；「調整後的新版本」算新假設，須重新預註冊且其 holdout 判讀自動降級（同族重複測試懲罰）。每次 holdout 動用記入研究帳本（ledger）。
+（舊研究曾掃過部分時段的事實記錄在案，但依 v2 修訂第 1 條，不再據此對判讀打折——資料是乾淨的，不乾淨的是舊結論。）
 
-### 四門檻（使用者定案，拒絕複雜數字門檻）
+**Holdout 規則**：階段 A/B 在開發窗內自由迭代（這正是分離設計的好處——迭代發生在組件層，不消耗 holdout）；階段 C 的組合策略進 holdout 只有一次機會，FAIL 即該組合終結；改動組件後的新組合算新策略、重新排隊。每次動用記入研究帳本。
 
-1. **全成本為正**（開發窗，成本模型見下）
-2. **成本 ×1.5 仍為正**（開發窗）
-3. **holdout 為正**（2026 段）
-4. **模擬盤對得上回測**（通過 1–3 後掛上 testnet 插槽 ≥2 週，方向與量級一致）
+### 四門檻（只適用於階段 C 的完整策略）
 
-四關全過才有資格討論 M5 真錢。過 1–3 敗在 4 → 回頭查執行差異（不是查訊號）。
+1. 全成本為正（開發窗） 2. 成本 ×1.5 仍為正 3. holdout 為正 4. 模擬盤對得上回測（testnet 插槽 ≥2 週）。
+
+階段 A/B 用各自的組件級指標（見下），不用四門檻——門檻是給「可交易的完整策略」的，不是給組件的。
 
 ### 成本模型（凍結）
 
-- **maker_mix**：每次換手 70% maker（費 0.02%）＋30% taker（費 0.055%＋滑價 0.01%）→ 單邊等效 **~3.05bp**。依據：M4 實測 OMS 為 post-only 優先＋30s 追價轉市價；testnet 驗收週的真實 maker 成交率出來後**只准向保守方向修正**（實測更差就用實測，實測更好仍用 3.05bp）。
-- 門檻 2 用此值 ×1.5。資金費率：H 系列一律**計入**（老資料有 funding 序列；回測掛具 R0-2 補上）。
+maker_mix：70% maker（0.02%）＋30% taker（0.055%＋滑價 0.01%）→ 單邊等效 ~3.05bp；testnet 實測 maker 成交率出來後只准向保守方向修正。funding 計入。門檻 2 用 ×1.5。
 
 ### 預註冊紀律
 
-- 每條假設的規格（訊號公式、參數值、進出場、決策頻率、幣種、窗口）在**看資料之前**寫死於本文件。參數值只准取「先驗慣例值」（如 20 日、z=2），不准掃描。
-- 實作者回報的數字不論好壞照實入帳。禁止：跑完加濾網、換參數重跑、只報好看的切片。
-- 每條假設一份結果記錄：全窗與逐年權益、報酬、maxdd、換手、費用、交易數、門檻判定。
+規格在看資料前寫死；參數取先驗慣例值不掃描；結果照實入帳；禁止事後加濾網、換參重跑、揀好看切片。**階段 A/B 的迭代自由不等於掃參自由**——每輪迭代仍是「預註冊新規格→跑→入帳」，帳本記錄完整迭代鏈。
 
 ---
 
-## 第二部分：R0 基建任務（SDD 照常執行）
+## 第二部分：兩階段研究方法（v2 核心）
+
+### 階段 A：進場訊號研究（標準化持有，隔離出場設計）
+
+**評判方式：事件研究（event study）**——訊號觸發後的前向報酬路徑，完全不涉及出場規則：
+
+- 對每個進場訊號，收集全部觸發事件，計算訊號方向的前向報酬於固定 horizon：**+1h、+4h、+8h、+24h、+48h、+72h**（15m bar 上換算根數）。
+- 組件級指標：各 horizon 的平均/中位前向報酬（bp）、勝率、t 統計、逐年同號性、事件數、跨幣同號性。
+- **組件級通過標準（凍結）**：存在至少一個 horizon，使跨三幣的平均前向報酬 ≥ 2×maker_mix 單邊成本（≈6bp，覆蓋進出兩腿）、且 2024 與 2025 同號、且事件數 ≥ 100/幣。不滿足 → 該進場訊號棄；滿足 → 帶著它的**前向報酬路徑曲線**進入階段 B（路徑形狀告訴我們 alpha 何時到達、何時衰竭——這正是出場研究的原料）。
+
+### 階段 B：出場/止損研究（對已證明的進場，獨立評估出場家族）
+
+**評判方式：捕獲率**——給定階段 A 通過的進場事件集，每種出場規則在事件集上模擬持有到出場點，指標＝**實際捕獲報酬 / 該進場最佳 horizon 的理論前向報酬**（含出場腿成本），加上回撤分布與平均持有期。
+
+- **出場家族（預註冊，對每個通過的進場全部評測）**：
+  - E1 固定 horizon：持有至階段 A 最佳 horizon 平倉（基準線）。
+  - E2 訊號衰竭：進場訊號的強度回到中性帶即平倉（訊號自己的反面）。
+  - E3 ATR 追蹤止損：2.5×ATR(96) 追蹤（僅此一個先驗倍數，不掃）。
+  - E4 不對稱：固定止損 2×ATR ＋ 時間出場（最佳 horizon）——止損只管災難、不管獲利了結。
+  - E5 無止損對照：純時間出場、無任何止損——**用來量測「止損本身」的貢獻是正是負**（分離判斷的直接體現：止損不是預設好東西，是待驗證的組件）。
+- **組件級通過標準（凍結）**：捕獲率 ≥ 70% 且 該出場下事件級平均淨報酬 > 0。E5 對照必報——若 E5 勝過帶止損的家族，結論記為「此進場不需要止損」，照實採用。
+
+### 階段 C：組合與門檻
+
+進場（A 通過）× 出場（B 最佳）組成完整策略 → 預註冊組合規格 → 全鏈回測（engine→risk→account、成本、funding）過門檻 1-2 → holdout（一次）→ testnet 插槽。
+
+---
+
+## 第三部分：R0 基建任務
 
 ### Task R0-1: 舊資料橋接
-
-**Files:** Create `autotrader/research/__init__.py`, `autotrader/research/legacy_data.py`; Test `tests/test_legacy_data.py`
-
-- 舊 repo 資料在 `C:\Users\User\Desktop\python\claudeTradeTeams\data\`：`klines/{SYMBOL}_{interval}.parquet`（或近似命名——實作者先探查實際目錄結構並在報告記錄）、funding、`binance/metrics/`（大戶倉位比等，5min）。**只讀，絕不寫舊 repo。**
-- `load_klines(symbol, interval, start, end) -> list[Kline]`（轉成 autotrader 的 Kline dataclass，confirm=True，升冪）；`load_funding(symbol) -> pd-free 結構（list of (ts_ms, rate)）`；`load_metrics(symbol) -> dict of series`（top_ratio 等，重採樣到 15m，**時間戳右移到可得時點防前視**——沿舊研究教訓，metrics 5min 值只在其時戳之後可用）。
-- 無 pandas 依賴不現實（parquet 讀取）——允許 `pyarrow` 直讀（autotrader 尚無此依賴，加入 pyproject）。
-- 測試：合成 parquet 寫入 tmp、讀回驗證排序/型別/前視位移。
+同 v1：`autotrader/research/legacy_data.py`——只讀舊 repo `data/`，`load_klines/load_funding/load_metrics`（metrics 右移防前視），pyarrow 依賴，合成資料測試。
 
 ### Task R0-2: 回測掛具研究擴充
+同 v1：funding 計入、CostModel(maker_mix)、annual/turnover/n_trades 指標、`gate_check`。
 
-**Files:** Modify `autotrader/backtest.py`; Create `autotrader/research/metrics.py`; Test 對應追加
+### Task R0-3: 事件研究引擎（v2 新增，取代 v1 的 runner 為主體）
+**Files:** Create `autotrader/research/event_study.py`, `autotrader/research/exits.py`, `scripts/run_research.py`; Test 對應
 
-- `run_backtest` 增加 (a) `funding_series: dict[symbol, list] | None`——每 8h 資金費按持倉名目計入 account（正費率多方付）；(b) `cost_model: CostModel(maker_ratio, maker_fee, taker_fee, taker_slip)` 取代單一 taker_fee（預設=現行為，兼容既有測試）；(c) 結果加 `annual: dict[year, {return_pct, max_dd}]`、`turnover_x`（年換手＝Σ|delta|/平均權益/年數）、`n_trades`。
-- `research/metrics.py`: `gate_check(dev_result, dev_result_1p5x, holdout_result) -> dict`（三門檻判定，輸出人讀摘要）。
-- 測試：funding 計入方向正確（多倉正費率扣錢）、cost model 等效換算、annual 切分。
-
-### Task R0-3: 研究 runner
-
-**Files:** Create `scripts/run_research.py`, `autotrader/research/hypotheses.py`; Test `tests/test_hypotheses.py`
-
-- `hypotheses.py`：本批三條假設策略類（實作於此、規格見第三部分；Strategy 介面、可掛回測與未來 testnet 插槽）。
-- `scripts/run_research.py --hypothesis h1 --window dev|dev1.5x|holdout`：載資料（R0-1）→ 跑回測（R0-2）→ 印結果與 gate_check；`--window holdout` 需 `--i-understand-one-shot` 旗標才執行（防手滑燒 holdout）。
-- 策略單元測試：合成資料上訊號方向正確（每假設至少 2 例）。
+- `event_study.py`：`collect_events(signal_fn, klines) -> list[Event(ts, symbol, direction)]`（含觸發冷卻：同幣同向 16 根內不重複計）＋ `forward_returns(events, klines, horizons) -> per-horizon 統計表`（平均/中位/勝率/t/逐年/事件數）。純函式、合成資料測試（人造已知漂移驗統計正確）。
+- `exits.py`：E1–E5 出場模擬器（事件級路徑模擬，含出場腿成本）＋ `capture_ratio` 計算。純函式、測試。
+- `run_research.py --stage a --signal s1|s2|s3`／`--stage b --signal sX --exit e1..e5`／`--stage c ...`（階段 C 沿用回測掛具；holdout 仍需 `--i-understand-one-shot`）。
 
 ---
 
-## 第三部分：第一批預註冊假設（規格凍結於 2026-08-23，尚未看任何結果）
+## 第四部分：第一批預註冊進場訊號（階段 A 候選；規格凍結 2026-08-23）
 
-**共同設定**：BTCUSDT/ETHUSDT/SOLUSDT 等權（各 1/3 配額）；決策 15m bar；風控用現行 RiskParams；開發窗 2024-01-01 ~ 2025-12-31；holdout 2026-01-01 ~ 2026-08-22（H2/H3 家族與舊燒線不同，2026H1 判讀註記半汙染；H1 屬均值回歸家族、與舊燒線〔慢因子橫斷面〕不同構，同樣註記）；成本=maker_mix；funding 計入。
+**共同**：BTC/ETH/SOL；15m bar；訊號皆為方向性事件（觸發＋方向）；先驗慣例參數、零掃描。選題理由一律為一般市場邏輯，不引用舊研究結論。
 
-### H1：單幣均值回歸（舊研究倖存家族的 maker 重審）
+### S1：均值回歸進場
+- 邏輯：短期過度延伸傾向回歸（一般市場現象，不依賴舊結論）。
+- 訊號（凍結）：z = (close − SMA(close,96)) / ATR(96)（Wilder）；z ≥ +2 → 空方向事件；z ≤ −2 → 多方向事件。
 
-- **先驗**：舊研究中均值回歸類是唯一毛 alpha 倖存家族，全部死於 taker 成本；maker_mix 成本減半後可能翻案。
-- **訊號（凍結）**：z = (close − SMA(close, 96)) / ATR(96)，全部在 15m bar 上計（96 根=24h）。ATR 用 Wilder 平滑。
-- **規則（凍結）**：|z| ≥ 2.0 → 反向進場（z 正做空、z 負做多），exposure = ∓1.0；|z| ≤ 0.5 → 平倉；單次持倉最長 96 根強制平倉。無 TP/SL（出場全由 z 與 timeout）。
-- **判讀重點**：換手與費用佔比；2024 vs 2025 是否同號（舊死線的共同簽名是 2024 賺 2025 吐）。
+### S2：突破進場
+- 邏輯：區間突破後的延續（趨勢的最一般形式）。
+- 訊號（凍結）：3h bar（15m 聚合）：收盤創前 160 根 3h 新高 → 多事件；新低 → 空事件。
 
-### H2：趨勢跟蹤重審（海龜規格 + maker + 新資料）
+### S3：大戶倉位比進場
+- 邏輯：資訊優勢者的倉位變化可能領先價格（一般邏輯；不引用舊 IC 數字）。
+- 訊號（凍結）：Binance top-trader 倉位比 z-score（30 日窗，右移防前視）；z 上穿 +1 → 多事件；下穿 −1 → 空事件（穿越制，非水位制——事件化）。
 
-- **先驗**：舊 FAIL（-33%）成因＝2025 震盪年＋taker 成本＋31 幣寬組合；本次 3 幣＋maker＋加入 2026 資料重驗結論是否翻轉。**這是複驗不是新挖掘**——規格與舊測試完全同構以保可比性。
-- **訊號（凍結）**：3h bar（聚合自 15m）。進場：收盤突破前 160 根 3h 高點（≈20 日）做多／跌破前 160 根低點做空。出場：收盤反向穿越前 80 根（≈10 日）低/高點。exposure = ±1.0。
-- **判讀重點**：與舊結果對照（成本差 vs 年份差各貢獻多少）；若 2026 段翻正而 2025 仍吐，結論是 regime 依賴而非成本問題。
+### S4：急跌反彈進場（v2 新增，補一個與 S1 不同機制的回歸型）
+- 邏輯：短時間劇烈單邊移動後的技術性反彈（流動性衝擊回補）。
+- 訊號（凍結）：過去 8 根（2h）累計報酬 ≤ −3×ATR(96)/SMA(96)（即跌幅超過 3 個標準化 ATR）→ 多事件；對稱 ≥ +3 → 空事件。
 
-### H3：大戶倉位比擇時（唯一跨幣驗證過的正 IC 特徵，獨立成策略）
+### 執行順序與終點
 
-- **先驗**：top_ratio_z @24h 是舊研究唯一跨幣同號過門檻的特徵（BTC +0.016/ETH +0.021/SOL +0.059，順勢：大戶偏多→未來 24h 偏漲）。從未被單獨當策略測過。
-- **訊號（凍結）**：Binance top-trader 多空倉位比（帳戶比不用、用倉位比），z-score 對 30 日滾動窗，重採樣至 15m（右移防前視）。
-- **規則（凍結）**：每 1h 決策（15m bar 上每 4 根評估一次）：z > +1 → exposure +1.0；z < −1 → −1.0；|z| ≤ 1 → 0。無額外出場規則。
-- **資料限制**：Binance metrics 舊資料覆蓋 BTC/ETH/SOL 自 2024-01；若 R0-1 探查發現截止早於 2026-08，holdout 以實際覆蓋為準並記錄。
-- **判讀重點**：訊號稀疏度（在 ±1 帶內的時間占比）；換手應遠低於 H1。
-
-### 本批執行順序與終點
-
-R0-1 → R0-2 → R0-3 →（H1/H2/H3 開發窗全成本＋×1.5）→ 過門檻 1-2 者才准動 holdout（controller 執行、入帳）→ 過門檻 3 者掛 testnet 插槽開始門檻 4。全滅則本批終結，寫研究覆盤、預註冊第二批（候選：資金費條件過濾 overlay、ML triple-barrier with H 系列特徵、多時間框架組合）。
+R0-1→R0-2→R0-3 →階段 A：S1–S4 全跑（開發窗）→ 通過者逐一進階段 B（E1–E5 全評測）→ 最佳組合進階段 C。全滅則寫覆盤、預註冊第二批訊號（候選方向：funding 條件事件、多時間框架 confluence、成交量異常）。
 
 ---
 
 ## Self-Review 紀錄
-
-- 協議把舊專案的血淚規則制度化：預註冊、holdout 一次性、四門檻、成本保守修正單向閥。
-- 三假設皆為「先驗慣例參數」無掃描：z=2/0.5、SMA96、海龜 20/10 日、z=±1、30 日窗——全部是文獻/舊研究慣例值。
-- R0 依賴 pyarrow（新依賴）已載明；舊 repo 只讀。
-- H2 為複驗設計，明知舊 FAIL 仍跑——其資訊價值在歸因（成本 vs 年份），不在期望翻案。
+- v2 落實使用者兩項裁定：舊結論除名於一切判斷；進場/出場分離為方法骨架（A/B 階段、E5 無止損對照直接檢驗「止損是否有貢獻」）。
+- 組件級標準是凍結的簡單規則（6bp 地板、同號性、事件數、70% 捕獲率），非複雜統計門檻，與使用者偏好一致；四門檻只留給完整策略。
+- 階段 A/B 在開發窗內迭代不耗 holdout——分離設計同時是統計純潔性的節約器。
+- 參數皆先驗慣例：z=2、SMA/ATR 96、海龜 160/80、z 穿越 ±1、2h/3ATR、E3 2.5×ATR、E4 2×ATR、冷卻 16 根。
