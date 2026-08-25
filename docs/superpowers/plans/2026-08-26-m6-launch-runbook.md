@@ -1,0 +1,49 @@
+# M6 Task 6：c3 testnet 插槽啟動 Runbook
+
+> M6 工程段完成於 2026-08-26（autotrader HEAD `d872fec`，main）。本文件是 Task 6 的操作手冊：啟動 checklist、值班規則、每日例行、14 天後的門檻 4 判定流程。門檻 4 通過標準以計畫第一部分（2026-08-25 凍結版）為準，不得調整。
+
+## 工程段最終狀態
+
+- 16 個 commit（`1257042..d872fec`），856 fast tests + 2 年 dev 窗逐 bar 等值測試（零不匹配）全過。
+- 凍結數字在 HEAD 重現：dev base +48.1081%（凍結 +48.0125%，殘差 +0.0956pp 歸因於計畫授權的 reconciliation）、dev ×1.5 +35.6876%、holdout +4.6600%（逐位元一致）。門檻 1/2/3 全 PASS。
+- dd_halve latch 語意經使用者裁決回退至 M4 原設計（觸發 bar 一次性減半）；回退經逐位元 diff 驗證忠實。
+
+## 啟動前 Checklist（人工，逐項打勾）
+
+1. **Discord webhook**：`config/config.yaml` 的 `discord_webhook` 目前是空字串——告警全啞。填入 webhook URL 後才啟動。
+2. **Testnet 錢包資金**：sizing 跟隨 Bybit testnet 錢包實際 equity（非 `paper_capital`）。把錢包調到 ≈1000 USDT（偏離 `paper_capital` 超過 2 倍會觸發開機告警 `testnet_capital_mismatch`）。注意：插槽資本 = 全 equity 的 1/3×3 幣 = 100% equity。
+3. **API keys**：`config/secrets.yaml` 的 testnet keys 有效（M4/M5 smoke 曾驗證；若久未用，先跑 `scripts/_smoke_bybit.py` 確認連通）。
+4. **mode 確認**：`config/config.yaml` `mode: testnet`（已提交）。
+5. **啟動**：跑 daemon（`.venv\Scripts\python.exe -m autotrader.main` 或既有慣例入口）。開機序列：boot 記錄+告警 → OI 30 天回補（180 秒上限，逾時告警但照常開機）→ snapshot 還原 → warmup → adopt/refresh → 迴圈啟動。
+6. **開機後 15 分鐘檢查**：journal 有 `oi_backfill`（三幣各一條成功摘要）、無 `oi_backfill_boot_timeout`、無 `strategies_migrated` 意外告警、guardian 心跳正常。
+
+## 值班規則（Discord 告警對應動作）
+
+| 告警 | 動作 |
+|---|---|
+| `oi_backfill_boot_timeout` | 重啟 process 重試回補（僅靠輪詢補窗需 ~24h，期間 S8 靜默） |
+| OI staleness（>30 分鐘） | 不需動作——S8 自動靜默（該幣不開新倉、持倉與時間出場照常），恢復自動續。連續 >2h 才查 Binance 端點 |
+| `testnet_capital_mismatch` | 調整錢包資金至 ≈1000 USDT |
+| guardian KILL | 門檻 4 健康條款事件——立即記錄、歸因；誤觸發即 FAIL 候選 |
+| permanent dd_stop 觸發 | 設計語意：停機等人工重置。歸因後決定是否重置（重置屬 restart，入帳） |
+
+## 每日例行（門檻 4 資料收集）
+
+1. `scripts/replay_parity.py`（每日或隨叫）：一致率 ≥95% 檢查；每筆不一致按 資料差/時序差/bug 歸因——**"bug" 標籤是 harness 的最佳猜測，必須人工確認才算數**（已知盲點：reconciliation 引發的分歧會被誤標 bug；跨 UTC 午夜的重啟洞會歸錯天）。
+2. 日報檢視：插槽狀態（倉位、72h 時鐘、當日轉換）、門檻 4 時鐘進度、紙上損益 vs 重放回測、maker 成交率累計。
+3. maker 成交率：若累計 <70% 假設 → CostModel 單向保守修正（協議既有條款；不影響門檻 4 判定，但入未來一切研究）。
+
+## Restart 演練（門檻 4 健康條款，≥1 次）
+
+持倉中 kill process → restart → 驗證：時鐘/方向正確恢復、不重複進場、不漏出場、snapshot v3 還原無 `strategies_migrated` 告警。演練後在 parity 檢視確認無 "bug" 誤標（重啟當天的資料差屬預期）。
+
+## 時鐘規則（凍結）
+
+- 連續運行 ≥14 天後評估；crash/restart 不清零但入帳；累計 downtime >10% 時鐘重跑；bug 修復後時鐘重跑。
+- 14 天後按計畫第一部分四條逐條判定，交使用者裁決 M7（上主網真錢與否、資金規模由使用者定）。
+
+## 已知限制（入判定時的歸因參考）
+
+- OiFeed 記憶體原始窗 400 列（~33h）：kline 斷流超過 33h 後 gap walk 降級（有文件記載；staleness 告警會先響）。
+- 跨 UTC 午夜重啟：回補的 K 線落在重啟日的 journal 檔，前一日的 parity 可能看到洞——歸因為資料差，非 bug。
+- IncrementalS8 狀態不持久化，重啟時從回補資料重播（seed 測試已證等價）。
