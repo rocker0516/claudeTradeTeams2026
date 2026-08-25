@@ -1,0 +1,78 @@
+# Task R3-2 Report: T-series Mining Harness
+
+Repo: `C:\Users\User\Desktop\python\autotrader`, branch `main`, base `4fff4e7`.
+
+## Commit
+
+- `d4ba942` — feature matrix + tree mining/extraction/validation library (`autotrader/research/mining.py`), CLI runner (`scripts/run_mining.py`), tests (`tests/test_mining.py`), sklearn added as a `research`-only optional dependency in `pyproject.toml`.
+
+## Test evidence
+
+`.venv\Scripts\python -m pytest tests/ -q` → **650 passed** (621 pre-existing + 29 new), 0 failures, 0 skips, run twice back-to-back. All 621 pre-existing tests are byte-for-byte unmodified.
+
+Also smoke-tested `scripts/run_mining.py` end-to-end against a real short slice (`--train-start 2024-06-01 --train-end 2024-07-31 --validate-start 2024-08-01 --validate-end 2024-08-15`, all 31 discovered universe symbols + BTC/ETH/SOL, real klines/metrics/funding): produced 15 examined leaf paths across the two trees, 13 candidates, 8 SURVIVED. Ran it twice and diffed the two JSON artifacts — byte-identical (confirms `random_state=42` determinism end-to-end, not just at the `extract_candidates` unit level). Confirmed the CLI refuses `--validate-end 2026-06-30` (`REFUSED: ... 2026+ data is never loaded here ...`, exit code 1) before touching any loader. Smoke-run JSON artifacts deleted afterward (`data/research/` is gitignored, nothing committed).
+
+## Design decisions
+
+**Feature matrix** (`build_feature_matrix`/`_symbol_feature_series` in `mining.py`): six of the ten frozen features (`z_s1`, `z_top`, `z_vol`, `z_doi`, `z_taker`, `z_xsec`) are literal calls into the already-tested `signals.s1_strength`/`s3_strength`/`s7_strength`/`s8_strength`/`s9_strength` plus a locally re-derived cross-sectional aggregation (`_cross_sectional_z_and_dispersion`, reusing `signals._s10_symbol_ret24` verbatim for the nontrivial gap-aware 24h-return computation — only the final mean/std/z aggregation is duplicated, since S10's own `_s10_cross_sectional_z` discards the population std after normalizing and `xsec_dispersion` needs that std directly). The four state descriptors are new: `vol_state_series` (96-bar realized vol, then a 2880-point rolling population z of that derived series — a "z of a derived series" pattern with no existing analogue, so a small `_rolling_population_std`/`_rolling_population_z` pair was written fresh), `trend_state_series` (reuses `signals.sma_close`/`atr_wilder` verbatim, just with `SMA(1920)` instead of `SMA(96)`), and `funding_state_series` (reuses S5's own `_s5_align_funding_to_klines` no-look-ahead alignment plus S6's `_forward_fill_completed_series` to carry a funding value forward onto every bar, not just the single bar it first becomes visible at). A row is only emitted once **all ten** features and **both** forward-return horizons are defined (missing/tail counts tracked per symbol and totalled).
+
+**Tree + candidate extraction** (`extract_candidates`): `sklearn.tree.DecisionTreeClassifier` fitted on `sign(fwd_bp)`; every leaf's TRAIN-set average forward bp (via `clf.apply`, not a re-filter) determines direction and the directional (sign-adjusted) bp; a leaf becomes a candidate iff that directional bp ≥ 6.7bp. Root-to-leaf paths are walked directly off `clf.tree_`'s `children_left`/`children_right`/`feature`/`threshold` arrays (sklearn's own convention: left = `<=`, right = `>`). `max_depth`/`min_samples_leaf`/`random_state`/`min_bp` are keyword arguments defaulting to the frozen constants — `mine()` (the production path) never overrides them (verified by a test that mocks `extract_candidates` and inspects the call kwargs are empty); the smaller-tree unit tests pass explicit small values purely to keep synthetic fixtures tractable (`min_samples_leaf=200` requires 400+ rows to ever split at all).
+
+**Validation** (`validate_candidate`): re-applies a candidate's conditions as-is (`row_matches`, plain conjunction, no refit) to the 2025 matrix; SURVIVED requires directional mean bp ≥ 6.7bp AND n ≥ 100 AND ≥2 of the symbols *present in the matched subset* have their own mean directional bp > 0. A symbol with zero matching validation rows contributes to neither the numerator nor the "agree" count (can't claim a sign it has no data for) — flagged below as a spec-ambiguity resolution.
+
+**Runner** (`run_mining.py`): reuses `run_research.py`'s `_validate_no_holdout_leak`/`_date_to_ms`/`_end_of_day_ms`/`HoldoutRefused` verbatim (imported, not reimplemented) via `resolve_mine_window`, which guards both the combined `[train_start, validate_end]` span and each individual window's own end. Train/validate default to the frozen 2024/2025 split; `--train-start`/`--train-end`/`--validate-start`/`--validate-end` overrides exist only for smoke-testing a short slice (brief explicitly scopes the real full-range run to the controller) — every override still passes through the same guard. Lead-in is 35 days (not 30, unlike `run_research.py`'s own constant) because `vol_state`'s two *chained* windows (96-bar realized vol, then a 2880-point rolling z of that derived series) need ≈2976 bars ≈31 days minimum before their first output; 35 gives a 5-day margin.
+
+## Spec-ambiguity resolutions (flagged for review)
+
+1. **`CANDIDATE_MIN_BP = 6.7` defined as its own literal constant in `mining.py`, not imported from `event_study.STAGE_A_THRESHOLD_BP`** even though they're numerically identical (both = 2× `CostModel().effective_fee`×10⁴). Reasoning: the brief pins 6.7bp as this task's *own* frozen constant list item, independent of stage-A's; importing would make a future unrelated `CostModel` tweak silently redefine an already-frozen mining threshold. Documented inline; flag if the intended reading was "derive it, don't duplicate it."
+2. **Row inclusion requires all ten features AND both forward horizons simultaneously defined** (a single dict-shaped row, not per-feature/per-label partial rows). The brief's "缺值列剔除並計數" reads as row-level to me, but an alternative reading (independent per-tree row sets, e.g. a row missing only `fwd72h` still contributes to the `fwd24h` tree) would give the two trees slightly different, larger sample counts. Went with the simpler uniform-row design.
+3. **Validation's "≥2 of 3 symbols agree" only counts symbols with n>0 in the matched subset** (see Design decisions above) — a symbol entirely absent from a candidate's matched validation rows is neither an "agree" nor a "disagree." Alternative: treat an absent symbol as a disagreement by default (stricter). Went with the "no claim without data" reading.
+
+## Files touched
+
+- `autotrader/research/mining.py` — new (feature computation, tree fit/extraction, validation, JSON dict conversion)
+- `scripts/run_mining.py` — new (CLI: `--stage mine`, guard reuse, data loading, human report + JSON write)
+- `pyproject.toml` — new `research` optional-dependency group (`scikit-learn>=1.3`), base `dependencies` untouched
+- `tests/test_mining.py` — new (29 tests: hand-verified per-feature synthetic cases for all 10 features incl. an independent reference-reimplementation cross-check for `vol_state`, prefix-truncation no-look-ahead, small-tree extraction with hand-verified paths/leaf stats, SURVIVED/FAILED validation cases, end-to-end `mine()` determinism, 2026-guard unit + integration tests, frozen-constants pin, subprocess-isolated sklearn-import-leak check)
+
+## Concerns
+
+- The real 2024-full/2025-full/31-symbol mining run was **not** executed (correctly out of scope per the brief — "controller 執行並入帳"); the smoke run above (2-month train / half-month validate slice) only confirms the pipeline runs correctly end-to-end and deterministically, not what the real mining run's candidate/survivor numbers will look like.
+- Spec-ambiguity items 2 and 3 above are genuine judgment calls, not clean spec reads — worth a controller sanity-check before the real run's output is used for pre-registration decisions.
+- `vol_state`'s own hand-calc test uses an independent from-scratch reimplementation (loop-based, not calling into `mining.py`) rather than a fully hand-typed closed-form number, because a naive closed-form construction attempted first (cumulative multiplicative price compounding) turned out to introduce genuine floating-point drift over ~3000 steps large enough to break exact-zero-variance assumptions — documented in the test file; the "missing on zero variance" guard is instead pinned directly at the shared low-level `_rolling_population_z` helper with an exactly-representable constant input, which is more robust than it sounds fragile.
+
+## Fix round (post-review)
+
+Controller review verdict: "Needs fixes (narrow)." Both spec-ambiguity judgment calls above (items 2 and 3) were **approved as implemented** — no change needed there. Commit: `079a2e8`.
+
+### F1 (IMPORTANT, blocking) — train-label bleed across the train/validate boundary
+
+Root cause: `run_mining.py` loads ONE shared klines series (lead-in through `validate_end`) and calls `build_feature_matrix` twice — once per window — but the label computation (`_forward_returns`) previously only checked physical array bounds (`j >= len(klines)`), never the WINDOW's own `end_ms`. A training-window row within the last 288 bars (72h horizon) of `train_end` could therefore resolve its `fwd72h` label using a close that actually belongs to the validate window (or later) — real, physically-present data, just from the wrong regime. Confirmed against the smoke-run numbers below: exactly `288 bars × 3 symbols = 864` rows affected in the ~2-month train slice used there.
+
+Fix: `_forward_returns(klines, boundary_ms=None)` now takes an explicit boundary and returns `(returns_dict, boundary_dropped_ts_set)` — a row whose exit bar for either horizon is physically present but past `boundary_ms` is dropped and its ts recorded in the second set, distinct from a genuine physical-tail row (exit bar doesn't exist in the array at all). `build_feature_matrix` always calls it with `boundary_ms=end_ms` (that window's own end) — a no-op for the validate window (whose physical klines never extend past `validate_end` anyway) and the actual fix for the train window. `MiningMatrix` gained a new `n_dropped_horizon_cross` field (int, plus a per-symbol `n_horizon_cross` breakdown), reported in both the stdout report and the JSON artifact alongside the existing `n_dropped_tail`/`n_dropped_missing_features`.
+
+Re-ran the same smoke slice as the original report (`--train-start 2024-06-01 --train-end 2024-07-31 --validate-start 2024-08-01 --validate-end 2024-08-15`): train matrix now shows `n_dropped_horizon_cross=864` (288 per symbol × 3, exactly the fwd72h horizon length — every symbol's own last 288 in-window bars can never resolve a within-window fwd72h label, by construction) and `n_dropped_tail=0` (the physical klines extend well past `train_end` since validate data is also loaded, so nothing is EVER physically absent in the train window — everything past-boundary is now correctly attributed to `n_horizon_cross`, not tail). Candidate/survivor counts changed materially: 13 candidates (same count) but survivors dropped from 8 → 4, confirming the fix isn't a no-op — some of the original 8 SURVIVED verdicts were resting on labels partly derived from bled-in validate-window closes.
+
+Tests added: `test_forward_returns_hand_computed_label_alignment`, `test_forward_returns_physical_tail_truncation`, `test_forward_returns_boundary_cross_distinct_from_physical_tail` (three explicit single-bar cases distinguishing physical-tail from boundary-cross), `test_forward_returns_boundary_prevents_train_label_bleed` (the actual bug scenario: 200 flat bars followed by a sharp regime jump — pins that the unguarded call produces an absurd >1,000,000bp label and the guarded call correctly refuses it), `test_build_feature_matrix_window_filters_rows_and_reconciles_counts` (accounting reconciliation + a re-assertion that no surviving row's label is outlandish).
+
+### F2 (IMPORTANT, blocking) — vacuous prefix-truncation no-look-ahead test
+
+Root cause confirmed: the original 400-bar fixture used the `_kl` helper's hardcoded `volume=1.0` for every bar (constant → zero population variance → `z_vol` is `None` at every single bar, always, so comparing `None == None` proved nothing), and 400 bars never reaches `z_top`'s 2880-bar window, `trend_state`'s 1920-bar window, or `vol_state`'s ~2976-bar chained window at all — those three were also vacuously `None` everywhere. `z_xsec`/`xsec_dispersion` were passed an empty `xsec_map={}` literal, so also always `None`. 6 of 10 features were never actually exercised by the "invariance" check.
+
+Fix: rebuilt as `_big_fixture()` — 3400 bars, every series oscillating (price ±0.05, volume ±0.01, OI/top-ratio/taker-ratio all alternating-sign patterns matching the same "population mean=0, nonzero variance" construction used elsewhere in this file) so every rolling z/std genuinely has nonzero variance once warmed up, plus a real 10-symbol universe (`BTCUSDT` + 9 linear-drift symbols) for `z_xsec`/`xsec_dispersion`. Added `test_big_fixture_every_feature_is_defined_somewhere` (a standing guard: fails loudly if a future edit to the fixture accidentally re-introduces vacuity for any of the 10 features) and the truncation test itself now additionally asserts, before checking invariance, that every feature is non-`None` somewhere in the specific COMPARED region (bars 0..3019) — not just somewhere in the fixture overall.
+
+### F3 (IMPORTANT, blocking) — zero direct coverage for `build_feature_matrix`/`_forward_returns`
+
+Addressed together with F1/F2's own new tests (four `_forward_returns` tests + `test_build_feature_matrix_window_filters_rows_and_reconciles_counts` + `test_build_feature_matrix_rows_outside_window_excluded`). The reconciliation test uses a deliberately window-inside-a-longer-load shape (301-bar query window inside the 3400-bar big fixture, physically loaded past the window's own end) specifically because that shape exercises BOTH `n_tail` and `n_horizon_cross` simultaneously within one call — the exact scripts/run_mining.py-realistic scenario the F1 bug came from. Exact counts (`n_rows=13, n_tail=190, n_horizon_cross=98` for a 301-bar window) were confirmed by running the actual algorithm rather than hand-derived from scratch (the two label horizons' independent boundary/tail interactions turned out non-trivial to derive purely by hand — documented inline in the test).
+
+### F4 (CHEAP, same commit) — `resolve_mine_window` train/validate ordering + non-overlap guard
+
+`resolve_mine_window` now also refuses: an inverted train window (`train_start > train_end`), an inverted validate window, and `validate_start <= train_end` (covers both true overlap and the two windows merely touching on the same day). Tests added for all four new refusal paths plus one confirming the frozen default split (and the boundary case of validate starting the very next day after train ends) is still allowed.
+
+### Deferred (per controller instruction — not done)
+
+Index-vs-timestamp anchoring in mining internals; helper dedup with `signals`/`_s10`/`run_research`'s own funding loader; float32/float64 epsilon note; redundant-conjunct printing in the stdout report; the inert-lead-in note for the validate window.
+
+### Re-verification
+
+`.venv\Scripts\python -m pytest tests/ -q` → **662 passed** (621 pre-existing, unmodified + 41 mining tests: 29 from the original round + 12 new this round — 5 for F1, 2 for F2/F3 combined at the fixture level, 2 more for F3's `build_feature_matrix` coverage, 4 for F4 minus 1 already-existing positive case reused). Re-ran the same short-slice CLI smoke test used in the original report; JSON artifact deleted afterward (gitignored, nothing committed).
