@@ -92,3 +92,83 @@ Tests: `tests/research/test_universe.py` (5 tests, adapted to the real
 `load_turnover` interface, incl. one end-to-end test against real parquet
 fixtures) + full fast suite `pytest tests -q`: 862 passed, 0 failed
 (1069.26s).
+
+== S8U STAGE A (task 4) ==
+Ran stage A (S8, OI-surge) per alt symbol in the frozen top-15 (task 2),
+one symbol per invocation, sequentially:
+`./.venv/Scripts/python.exe scripts/run_research.py --stage a --signal s8
+--symbols {SYMBOL}` (dev window 2024-01-01..2025-12-31, same as the
+canonical run). BTCUSDT/ETHUSDT/SOLUSDT skipped -- canonical frozen-3-symbol
+results already exist (batch-3). All 12 alt runs completed cleanly, no
+crashes, no missing-OI errors -- no FAIL-by-no-data cases. All 12 runs show
+`warmup_leadin_days_actual=0.0`, matching the canonical (non-`--symbols`)
+run's own value (`a_s8_20260825_115709.json`) -- a pre-existing property of
+the legacy data window, not introduced by this task's `--symbols` path.
+
+Authoritative gate: `verdict_per_symbol` at 72h (own-symbol floor 10bp,
+both STAGE_A_YEARS annual means strictly positive, n >=
+STAGE_A_MIN_EVENTS_PER_SYMBOL), read directly from each run's JSON --
+never inferred from the printed frozen-3-symbol aggregate verdict (which
+uses a different, cross-symbol-averaged rule and is not the per-symbol
+gate).
+
+Per-alt 72h results (n=566-724 across all alts, so cond_c/event-count floor
+passes everywhere -- the deciding conditions are cond_a [own mean_bp >=
+10bp floor] and cond_b [both 2024 and 2025 annual mean_bp > 0]):
+
+| symbol   | 72h mean_bp | n   | annual 2024 | annual 2025 | cond_a | cond_b | cond_c | passed |
+|----------|------------:|----:|------------:|------------:|:------:|:------:|:------:|:------:|
+| XRPUSDT  |      -17.04 | 566 |      -25.83 |       -9.46 |  F     |  F     |  T     | FAIL   |
+| DOGEUSDT |      -33.73 | 678 |     -112.18 |       46.59 |  F     |  F     |  T     | FAIL   |
+| SUIUSDT  |       49.31 | 643 |       68.40 |       30.16 |  T     |  T     |  T     | PASS   |
+| ADAUSDT  |      -49.98 | 630 |      -43.20 |      -56.06 |  F     |  F     |  T     | FAIL   |
+| ENAUSDT  |      -53.97 | 536 |     -142.25 |       23.20 |  F     |  F     |  T     | FAIL   |
+| LINKUSDT |      -27.13 | 612 |        4.95 |      -54.73 |  F     |  F     |  T     | FAIL   |
+| AVAXUSDT |       24.54 | 622 |       -7.59 |       57.09 |  T     |  F     |  T     | FAIL   |
+| WLDUSDT  |      118.54 | 605 |      125.08 |      112.82 |  T     |  T     |  T     | PASS   |
+| NEARUSDT |       27.74 | 724 |       45.91 |       11.47 |  T     |  T     |  T     | PASS   |
+| BNBUSDT  |       32.28 | 637 |       61.93 |        4.35 |  T     |  T     |  T     | PASS   |
+| LTCUSDT  |      -13.18 | 689 |       26.37 |      -53.08 |  F     |  F     |  T     | FAIL   |
+| TIAUSDT  |       59.08 | 635 |       -4.03 |      125.25 |  T     |  F     |  T     | FAIL   |
+
+4 of 12 alts pass: SUIUSDT, WLDUSDT, NEARUSDT, BNBUSDT. The 8 failures split
+into two failure modes: clearly negative 72h mean (XRPUSDT, DOGEUSDT,
+ADAUSDT, ENAUSDT, LINKUSDT, LTCUSDT -- cond_a and cond_b both fail) vs. a
+large positive 72h mean driven by one lopsided year (AVAXUSDT: 2024 -7.59bp
+/ 2025 +57.09bp; TIAUSDT: 2024 -4.03bp / 2025 +125.25bp -- cond_a passes but
+cond_b fails on year-sign consistency).
+
+8h readings (record-only per task brief -- NOT used for this batch's c7
+gate, since S11's grid amendment already fixed S8's frequency cell at 8h
+for a *different* purpose (S11) and this task's per-symbol U* gate is
+defined at 72h only):
+
+| symbol   | 8h mean_bp | n   | annual 2024 | annual 2025 |
+|----------|-----------:|----:|------------:|------------:|
+| XRPUSDT  |      -0.15 | 568 |        6.09 |       -5.50 |
+| DOGEUSDT |       5.99 | 683 |       22.64 |      -10.81 |
+| SUIUSDT  |      -6.95 | 644 |       -8.87 |       -5.03 |
+| ADAUSDT  |       8.12 | 633 |       -8.08 |       22.53 |
+| ENAUSDT  |     -11.79 | 538 |       -7.29 |      -15.70 |
+| LINKUSDT |      -6.23 | 614 |       -5.14 |       -7.16 |
+| AVAXUSDT |      -1.97 | 625 |        5.20 |       -9.17 |
+| WLDUSDT  |      19.75 | 609 |       28.38 |       12.31 |
+| NEARUSDT |      23.34 | 724 |       36.52 |       11.53 |
+| BNBUSDT  |      -4.28 | 642 |        4.30 |      -12.25 |
+| LTCUSDT  |       1.21 | 691 |       17.34 |      -14.96 |
+| TIAUSDT  |      24.16 | 636 |       18.47 |       30.10 |
+
+U* FROZEN (per-symbol passing alts ∪ majors): **BTCUSDT, ETHUSDT, SOLUSDT,
+SUIUSDT, WLDUSDT, NEARUSDT, BNBUSDT** (7 symbols). This is the c7 universe
+for Task 9.
+
+Output JSONs (autotrader `data/research/`):
+`a_s8_XRPUSDT_20260827_002604.json`, `a_s8_DOGEUSDT_20260827_002617.json`,
+`a_s8_SUIUSDT_20260827_002629.json`, `a_s8_ADAUSDT_20260827_002637.json`,
+`a_s8_ENAUSDT_20260827_002647.json`, `a_s8_LINKUSDT_20260827_002656.json`,
+`a_s8_AVAXUSDT_20260827_002705.json`, `a_s8_WLDUSDT_20260827_002714.json`,
+`a_s8_NEARUSDT_20260827_002722.json`, `a_s8_BNBUSDT_20260827_002731.json`,
+`a_s8_LTCUSDT_20260827_002740.json`, `a_s8_TIAUSDT_20260827_002748.json`.
+
+Legal-outcome note: at least one alt passed (4 of 12), so S8U does NOT
+terminate here -- Tasks 8-10 proceed against the frozen U* above.
