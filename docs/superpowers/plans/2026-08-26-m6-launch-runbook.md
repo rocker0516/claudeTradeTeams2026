@@ -47,3 +47,13 @@
 - OiFeed 記憶體原始窗 400 列（~33h）：kline 斷流超過 33h 後 gap walk 降級（有文件記載；staleness 告警會先響）。
 - 跨 UTC 午夜重啟：回補的 K 線落在重啟日的 journal 檔，前一日的 parity 可能看到洞——歸因為資料差，非 bug。
 - IncrementalS8 狀態不持久化，重啟時從回補資料重播（seed 測試已證等價）。
+
+---
+
+## 運行紀錄
+
+- **插槽啟動：2026-08-26 10:06:58 (+0800)**（boot ts 1787710018823）。門檻 4 時鐘 day 0；14 天評估最早於 2026-09-09。
+- 啟動時錢包 equity 1020.75 USDT、零倉位、零掛單。OI 回補 3×8624 點無逾時；warmup 完成；public/private WS 連線；無 migration/mismatch 告警。daemon 以獨立程序啟動（不依附對話 session），log 在 autotrader/data/m6_daemon.log。
+- 啟動前處置：殺掉 8/23 遺留舊 daemon（其間累計測試幣已實現損益 -1,757；死前殘留掛單已撤）；09:46 誤啟的第二組例程已殺（未留倉位/狀態）；舊 snapshot（peak_equity 9998 毒狀態）歸檔為 `data/state/paper_state.json.pre-m6.bak`。
+- 門檻 4 天數計算以 2026-08-26 為 run start（journal 目錄含 8/23-8/25 的 pre-M6 檔案，計數時排除）。
+- 單一實例注意：啟動前先確認沒有既存 `autotrader.main` 程序——兩組同跑會重複下單。
