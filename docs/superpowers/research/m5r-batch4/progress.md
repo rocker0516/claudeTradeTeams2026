@@ -172,3 +172,76 @@ Output JSONs (autotrader `data/research/`):
 
 Legal-outcome note: at least one alt passed (4 of 12), so S8U does NOT
 terminate here -- Tasks 8-10 proceed against the frozen U* above.
+
+== S11 STAGE B (task 5) ==
+Ran stage B for S11 = S8 OI-surge @ 8h horizon (32 bars) across all five
+exit families, one invocation each:
+`./.venv/Scripts/python.exe scripts/run_research.py --stage b --signal s8
+--exit e{1..5} --horizon 32`.
+
+Every run printed the expected divergence warning (copied verbatim, EXPECTED
+per the S11 grid amendment above -- 8h is this batch's pre-registered
+horizon for S11, distinct from stage-A's in-sample argmax of 72h which the
+capture-ratio pairing still uses as its theoretical-return reference):
+"WARNING: --horizon 32 differs from the stage-A best horizon (72h=288 bars)
+for this signal in the dev window -- this run diverges from the
+pre-registered default."
+
+All five runs completed cleanly (no crashes). Results, read from each JSON's
+`summary` / `capture_ratio` / `passed` fields:
+
+| exit | mean_net_bp | capture_ratio | net_bp_per_bar | avg_bars_held | n    | n_dropped_undefined_atr | passes_component_gate |
+|------|------------:|--------------:|---------------:|--------------:|-----:|:-----------------------:|:----------------------:|
+| E1   |        1.58 |          0.133 |           0.049 |          32.0 | 1846 |          n/a            | FAIL                   |
+| E2   |       -6.89 |         -0.615 |          -4.503 |           1.5 | 1847 |          n/a            | FAIL                   |
+| E3   |       -6.99 |         -0.626 |          -0.257 |          27.2 | 1845 |            0            | FAIL                   |
+| E4   |       -2.53 |         -0.218 |          -0.116 |          21.8 | 1846 |            0            | FAIL                   |
+| E5   |        1.58 |          0.133 |           0.049 |          32.0 | 1846 |          n/a            | FAIL                   |
+
+Component gate is `capture_ratio >= 0.70 and mean_net_bp > 0`. All five
+families FAIL -- no exit reaches even 15% of the theoretical 72h-horizon
+return, let alone the 70% capture floor. n_dropped_undefined_atr = 0 for
+both ATR-based families (E3, E4) -- no entry-bar ATR96 warm-up drops at 8h,
+same as batch-3 at 72h.
+
+Consistency check against batch-3's S8@72h stage B ruling (E1 PASS +11.27bp;
+E2 FAIL -6.89bp/1.5 bars; E3 FAIL -6.99bp; E4 FAIL -5.30bp; E5≡E1; ruling:
+S8 is an impulse signal, exhaustion exits structurally cannot work):
+- E1≡E5 confirmed again at 8h (identical summary values, as designed --
+  the frozen and no-stop exit families reduce to the same fixed-horizon
+  exit here).
+- E2's "instant-reversal" failure mode reproduces exactly: mean net -6.89bp,
+  avg held 1.5 bars -- essentially the same numbers as batch-3's 72h run,
+  because E2's exhaustion trigger fires within a handful of bars regardless
+  of the horizon cap, so the same early-exit events dominate either way.
+  Per the brief's instruction to record this "as-is": the pattern holds,
+  unchanged by shortening the horizon.
+- E3 and E4 remain FAIL at 8h too (-6.99bp, -2.53bp respectively), the same
+  qualitative failure mode as batch-3 (ATR-stop / trailing-stop exits give
+  back edge on an impulse signal) even though E4's magnitude is smaller than
+  its 72h batch-3 reading (-5.30bp).
+- The one material difference from batch-3: E1/E5 no longer PASSES at 8h.
+  Direction is still positive (+1.58bp, matching the sign of the impulse
+  thesis) and E5 >= E3/E4 holds (1.58 > -6.99, -2.53) -- so the underlying
+  "S8 does not need a stop" ordering is upheld directionally at 8h too --
+  but capture_ratio collapses from batch-3's 72h reading to 0.133 here,
+  because the theoretical-return denominator (paired to the 72h argmax,
+  +11.27bp) is far larger than what an 8h-capped exit can capture. The
+  component gate's absolute capture floor (>=0.70), not the relative
+  ordering among exits, is what fails S11 at this horizon.
+
+Ruling: best-performing family is E1≡E5 (fixed-horizon exit, no stop) by a
+wide margin over every other exit, confirming the "S8 needs no stop" finding
+holds directionally at 8h as well as 72h. However ALL FIVE exit families
+fail the component gate at S11's pre-registered 8h horizon -- **S11 is dead
+at stage B.** No exit-family rescue is available (E1/E5's own capture ratio
+is 0.133, an order of magnitude short of the 0.70 floor). Tasks 6-7 (S11
+threshold-scan / c3-slot promotion) are SKIPPED per the brief's legal-outcome
+clause. This does not affect S8U (task 4, separate universe-freeze
+gate at 72h, already ruled 4/12 alts PASS) or the live M6 c3 slot (S8@72h,
+gates 1-3 already passed under M5-R batch-1/2, unaffected by this batch's
+S11 8h-frequency finding).
+
+Output JSONs (autotrader `data/research/`): `b_s8_e1_20260827_003324.json`,
+`b_s8_e2_20260827_003333.json`, `b_s8_e3_20260827_003342.json`,
+`b_s8_e4_20260827_003352.json`, `b_s8_e5_20260827_003401.json`.
