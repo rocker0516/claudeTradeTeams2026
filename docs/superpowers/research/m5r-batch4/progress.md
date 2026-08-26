@@ -242,6 +242,25 @@ gate at 72h, already ruled 4/12 alts PASS) or the live M6 c3 slot (S8@72h,
 gates 1-3 already passed under M5-R batch-1/2, unaffected by this batch's
 S11 8h-frequency finding).
 
+Death-certificate precision (post-review addendum): the FAIL verdicts above
+rest on `passes_component_gate` (capture_ratio >= 0.70), whose denominator
+is pinned to stage-A's 72h in-sample-argmax theoretical return -- a
+harness-definition detail specific to how this batch's capture ratio is
+computed, not evidence on its own that the 8h edge is too small to trade.
+The stronger, definition-independent kill is the raw cost arithmetic on
+E1/E5 (the best-performing family): `b_s8_e1_20260827_003324.json` reports
+mean_gross_bp = 8.2809 at 8h. At the base cost floor (6.7bp round trip,
+majors), net = 8.2809 - 6.7 = +1.58bp (matches the reported mean_net_bp).
+Under Gate-2's frozen x1.5 cost-stress multiplier, the round trip becomes
+6.7 * 1.5 = 10.05bp, giving net = 8.2809 - 10.05 ~= -1.77bp -- a guaranteed
+Gate-2 failure regardless of how capture_ratio is defined or what
+denominator it uses. Conclusion: the 8h S8 edge (+8.25bp gross, matching
+the pre-registration amendment's own 8h reading) sits below the stressed
+cost floor -- this is genuine edge death at stressed cost, not a
+harness-denominator artifact. Both lines of evidence (capture-ratio gate
+and raw stressed-cost arithmetic) independently confirm S11 is dead at
+stage B.
+
 Output JSONs (autotrader `data/research/`): `b_s8_e1_20260827_003324.json`,
 `b_s8_e2_20260827_003333.json`, `b_s8_e3_20260827_003342.json`,
 `b_s8_e4_20260827_003352.json`, `b_s8_e5_20260827_003401.json`.
