@@ -57,3 +57,5 @@
 - 啟動前處置：殺掉 8/23 遺留舊 daemon（其間累計測試幣已實現損益 -1,757；死前殘留掛單已撤）；09:46 誤啟的第二組例程已殺（未留倉位/狀態）；舊 snapshot（peak_equity 9998 毒狀態）歸檔為 `data/state/paper_state.json.pre-m6.bak`。
 - 門檻 4 天數計算以 2026-08-26 為 run start（journal 目錄含 8/23-8/25 的 pre-M6 檔案，計數時排除）。
 - 單一實例注意：啟動前先確認沒有既存 `autotrader.main` 程序——兩組同跑會重複下單。
+- **每日 parity 排程已自動化（2026-08-26）**：Windows Scheduled Task `autotrader-m6-daily-parity`，每日 08:20 (+0800) 跑 `scripts/daily_parity_task.py`——對剛收盤的 UTC 日跑 replay_parity、摘要發 Discord（✅/❌＋逐幣一致率）、同時檢查 daemon 程序活著（不在就發 🚨）。首次自動執行 2026-08-27 08:20（評 2026-08-26）。
+- **開機邊界歸因規則（day 0-2）**：parity 的 research 重放會在 lookback 期間虛擬進場並「記得」持倉，live 依設計於開機時平倉起跑——啟動後 ~72h 內（c3 horizon）兩側可能整天分歧（表現為雙方 transitions=0 但逐 bar 不一致）。此類分歧歸因為**時序差（boot boundary）**，非 bug，不觸發時鐘重跑；72h 後應自然消失，若未消失才升級調查。
