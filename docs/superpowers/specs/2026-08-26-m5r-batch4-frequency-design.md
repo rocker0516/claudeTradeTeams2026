@@ -33,7 +33,7 @@
 **先驗（batch-3 已知事實）**：stage A 已測過 8h horizon 且 **PASS**（+8.25bp > 6.7bp 地板；兩年、三幣年度均值皆正；top-5 佔比僅 6.4-8.9%，健康）。當時 argmax 選 72h 進 stage B，8h 從未走過 B/C。
 
 - **幣種**：BTC/ETH/SOL（OI 資料現成，與 c3 同源）。
-- **階段 A**：horizon 網格 **{4h, 8h, 16h, 24h}**（15m bar 之 16/32/64/96 根）。8h 讀數沿用 batch-3 結果（同配方同資料，重跑僅作 sanity 對帳）；4h/16h/24h 為新 cell。判準照舊：費前均值 > 6.7bp 地板、年度符號一致性、集中度健康。
+- **階段 A（修訂 2026-08-26，計畫階段核實）**：batch-3 stage A 用的是凍結全網格 {1h,4h,8h,24h,48h,72h}，讀數已全部存在（`a_s8_20260825_115709.json`）：1h/4h/24h/48h 全 FAIL、8h PASS（+8.25bp）、72h PASS。故 **S11 不重跑 stage A，horizon 唯一取 8h（32 根）**；原草案的 16h 格**刪除**——在已知 8h 過、24h 敗之後於兩者間補插新格屬事後掃描，違反零掃描原則。
 - **階段 B**：對 A 的每個倖存 horizon 跑 E1–E5。注意 batch-3 裁定：S8 是 impulse 訊號，exhaustion 型出場結構上不可行（E2 曾 1.5 bar 即出、純付成本）——預期 E1（fixed-horizon）/E5 為主要對照。
 - **階段 C**：最佳組合 = composite **c6**；Gate 1（dev base）→ Gate 2（×1.5 成本）→ Gate 3（holdout，**需使用者單獨授權燒**）。
 - **合法結局**：所有短 horizon 每筆毛報酬攤不過成本 → 全滅於 A/B。此為有效結論（「頻率提升只能走宇宙擴展」），不是失敗。
