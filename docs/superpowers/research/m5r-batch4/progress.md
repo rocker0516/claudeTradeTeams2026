@@ -387,3 +387,346 @@ Recording precisely, without resolving it:
     performance). Task 11's evidential-quality audit MUST examine this
     concentration pattern before any holdout authorization is requested for
     c7 -- it is not sufficient to cite the total-return headline alone.
+
+== EVIDENTIAL-QUALITY AUDIT (task 11) ==
+Adversarial c2/c5-style evidence audit of c7 (S8 OI-surge x E1 fixed-72h over
+the frozen 7-symbol U*), deciding whether c7 is worth the project's ONE-SHOT
+holdout. **Read-only. No backtest re-run, no holdout run, no repo file
+modified.** All figures below were computed by a scratch analysis script
+(system temp scratchpad, not committed) that replays the SAME machinery stage
+B uses -- `sig.s8_events(klines, metrics["oi"])` per symbol over the dev
+window (2024-01-01..2025-12-31, 30-day warm-up lead-in, events filtered back
+to strictly in-window) fed to
+`autotrader.research.exits.exit_e1_fixed_horizon(events, {sym: kl}, 288,
+cost_bp)` -- at c7's own blended cost 4.292857bp/side (and 6.439286bp/side for
+the x1.5 leg), plus the frozen `a_s8_*.json` stage-A tables and
+`c_c7_*`/`c_c3_*` stage-C JSONs.
+
+METHOD CAVEAT (stated up front, applies to every per-symbol/per-year number
+below): this is an EVENT-LEVEL bp attribution, not a re-run of the
+portfolio-level stage-C backtest. Overlapping 72h holds are counted once per
+event here, whereas the composite nets them into one position; there is no
+compounding, no 1/7 sizing, no funding, no dd-stop. So the pooled bp shares
+are **attribution weights, not equity contributions** -- they do not
+reconstruct the +153.61%/+109.22% equity figures, and the pooled 2024/2025
+bp split (68%/32%) is deliberately NOT the same quantity as the equity split
+(+139.67%/+5.82%, which compounds). Signs, per-symbol ordering, per-leg
+behaviour and concentration structure are unaffected by this and are what the
+verdicts rest on.
+
+Pooled event population: **n = 4448** resolved events (2102 in 2024, 2346 in
+2025); total net = **138,916.1 bp** at base cost, **119,821.5 bp** at x1.5.
+Mean net 31.23bp (base) / 26.94bp (x1.5). Winners 2252/4448 = 50.6%.
+
+--- ANALYSIS 1: PER-SYMBOL x PER-YEAR DECOMPOSITION (c7 base run) ---
+
+| symbol   |    n | mean net bp | sum net bp | share of total | 2024 mean | 2025 mean | both yrs + ? | x1.5 mean | x1.5 2024 | x1.5 2025 | x1.5 both + ? |
+|----------|-----:|------------:|-----------:|---------------:|----------:|----------:|:------------:|----------:|----------:|----------:|:-------------:|
+| BTCUSDT  |  632 |       -0.16 |     -100.5 |        -0.07%  |     +4.21 |     -3.84 |   **NO**     |     -4.45 |     -0.08 |     -8.14 |    **NO**     |
+| ETHUSDT  |  609 |      +28.21 |   +17178.6 |        12.37%  |    +27.81 |    +28.55 |     YES      |    +23.91 |    +23.52 |    +24.26 |      YES      |
+| SOLUSDT  |  598 |       +0.29 |     +173.3 |         0.12%  |    +14.67 |    -12.04 |   **NO**     |     -4.00 |    +10.38 |    -16.33 |    **NO**     |
+| SUIUSDT  |  643 |      +40.72 |   +26183.5 |        18.85%  |    +59.81 |    +21.57 |     YES      |    +36.43 |    +55.52 |    +17.28 |      YES      |
+| WLDUSDT  |  605 |     +109.95 |   +66519.7 |    **47.88%**  |   +116.49 |   +104.24 |     YES      |   +105.66 |   +112.20 |    +99.94 |      YES      |
+| NEARUSDT |  724 |      +19.15 |   +13868.1 |         9.98%  |    +37.33 |     +2.88 |     YES      |    +14.86 |    +33.04 |     -1.41 |    **NO**     |
+| BNBUSDT  |  637 |      +23.69 |   +15093.4 |        10.87%  |    +53.34 |     -4.23 |   **NO**     |    +19.40 |    +49.05 |     -8.53 |    **NO**     |
+| MAJORS(3)| 1839 |       +9.38 |   +17251.5 |        12.42%  |    +15.48 |     +4.18 |     --       |     +5.09 |    +11.18 | **-0.12** |      --       |
+| ALTS(4)  | 2609 |      +46.63 |  +121664.7 |    **87.58%**  |    +64.83 |    +29.77 |     --       |    +42.34 |    +60.54 |    +25.47 |      --       |
+
+Symbols positive in BOTH years: **4 of 7 at base cost** (ETH, SUI, WLD, NEAR);
+**3 of 7 under x1.5 cost stress** (ETH, SUI, WLD -- NEAR flips to -1.41bp).
+
+Leave-one-symbol-out on pooled net (base cost, full = 138,916.1bp):
+
+```
+  drop BTCUSDT  -> 139016.6 (100.07% of full)   [BTC REMOVES value: -0.07%]
+  drop SOLUSDT  -> 138742.8 ( 99.88%)           [SOL contributes 0.12%]
+  drop NEARUSDT -> 125048.0 ( 90.02%)
+  drop BNBUSDT  -> 123822.7 ( 89.13%)
+  drop ETHUSDT  -> 121737.5 ( 87.63%)
+  drop SUIUSDT  -> 112732.7 ( 81.15%)
+  drop WLDUSDT  ->  72396.5 ( 52.12%)           <-- ONE SYMBOL = 47.88%
+  drop WLDUSDT+SUIUSDT -> 46213.0 (33.27%)      <-- TWO SYMBOLS = 66.73%
+```
+
+**VERDICT 1: FAIL.** The return is carried by WLDUSDT (47.9% of net from 13.6%
+of events) plus SUIUSDT (18.9%); those two alone are two-thirds of c7. Three
+symbols are negative in 2025 at base cost (BTC -3.84, SOL -12.04, BNB -4.23),
+four under x1.5 (add NEAR -1.41). Critically, **two of the three majors --
+BTCUSDT and SOLUSDT, symbols the LIVE c3 slot is already trading -- are net
+~zero or negative over the full dev window at c7's blended cost** (BTC
+-0.16bp/event, SOL +0.29bp/event) and outright negative under x1.5 (-4.45,
+-4.00). The majors block as a whole is **-0.12bp/event in 2025 under x1.5**,
+i.e. the incumbent's own universe contributes nothing to c7 under stress; c7
+is an alt-only bet wearing c3's clothes.
+
+--- ANALYSIS 2: CONCENTRATION (c2/c5 precedent) ---
+
+Two different concentration metrics are on record in this project and they do
+NOT agree; both are reported rather than cherry-picking.
+
+(a) **c5's disqualifying metric** (top-N trade net_bp / TOTAL net_bp), computed
+identically for every strategy on the same event-level machinery:
+
+```
+  c3 incumbent (3 majors @3.35bp/side) n=1839  total=  20719.3bp  top-5= 80.31%  top-20=223.84%
+  c3 incumbent x1.5                    n=1839  total=  14558.6bp  top-5=114.18%  top-20=318.11%
+  c7 (7 symbols @4.292857bp/side)      n=4448  total= 138916.1bp  top-5= 29.92%  top-20= 80.94%
+  c7 x1.5                              n=4448  total= 119821.5bp  top-5= 34.67%  top-20= 93.77%
+  c7 ALTS ONLY (4 symbols)             n=2609  total= 121664.7bp  top-5= 34.16%  top-20= 91.65%
+  WLDUSDT alone                        n= 605  total=  66519.7bp  top-5= 62.49%  top-20=143.46%
+  (c5, DISQUALIFIED precedent: top-5 = 164.9% of net, top-20 = 354%)
+```
+
+On this metric c7 is **far cleaner than c5 (29.92% vs 164.9%) and cleaner than
+the live incumbent c3 itself (80.31%)**. Recording the reason honestly: the
+ratio is denominator-sensitive -- c3's event-level mean is only 11.27bp, so a
+small numerator dominates a small denominator. **This metric does not
+disqualify c7, and it must not be quoted as if it did.**
+
+(b) **c3's "healthy profile" metric** (stage-A `top5_gross_share`, top-5 share
+of POSITIVE gross returns, per symbol at that symbol's own best horizon --
+c3's reading was 6.4-8.9%):
+
+```
+  BTCUSDT  48h n=633  6.40%     SUIUSDT  72h n=643   9.04%
+  ETHUSDT  72h n=609  8.91%     WLDUSDT  72h n=605  12.88%
+  SOLUSDT  72h n=598  7.54%     NEARUSDT 24h n=724   6.02%
+                                BNBUSDT  72h n=637   6.22%
+```
+
+All seven sit in or just above c3's healthy band (WLD highest at 12.88%). Pooled
+c7 top-5 share of positives = 2.94%, top-20 = 7.96%. **Also not disqualifying.**
+
+(c) **Episode clustering (the read that does bite).** The top-20 events are not
+20 independent draws: overlapping 72h holds on the same symbol are ONE market
+move. Collapsing them:
+
+```
+  WLDUSDT  2025-09-05..2025-09-08  5 events  38501bp  = 27.72% of TOTAL c7 net
+  WLDUSDT  2024-02-13..2024-02-16  3 events  19965bp  = 14.37%
+  SUIUSDT  2025-04-22 (same day)   2 events  11248bp  =  8.10%
+  NEARUSDT 2025-11-04..2025-11-06  2 events  10176bp  =  7.32%
+  SUIUSDT  2024-01-09..2024-01-11  2 events   8582bp  =  6.18%
+  SUIUSDT  2024-08-07 (same day)   2 events   8209bp  =  5.91%
+  WLDUSDT  2024-03-07              1 event    4577bp  =  3.29%
+  SOLUSDT  2025-01-16              1 event    3860bp  =  2.78%
+  ETHUSDT  2025-05-08              1 event    3802bp  =  2.74%
+  WLDUSDT  2024-11-09              1 event    3522bp  =  2.54%
+```
+
+**Top-20 = 80.94% of net from only 10 independent market episodes. TWO WLDUSDT
+episodes (Sep-2025, Feb-2024) alone = 42.09% of the entire c7 dev-window net.**
+Removing just the top-5 events leaves 70.1% of full. All 20 top events are
+direction = +1 (long).
+
+**VERDICT 2: PASS on the frozen c5 threshold, FAIL on episode structure.** c7 is
+NOT a c5-shaped artifact by the metric that killed c5 (29.92% vs 164.9%), and
+saying otherwise would be wrong. But the effective sample behind the headline is
+~10 market episodes, two of which are the same coin's two pumps -- the same
+"strong in aggregate, carried by a handful of moves" shape c2 showed (c2 audit:
+top-5 episodes = 67% of gross).
+
+--- ANALYSIS 3: THE 2024/2025 ASYMMETRY (4 alts vs 3 majors) ---
+
+Group attribution of the c7 headline: **the 4 alts carry 87.58% of the pooled
+net (121,664.7 of 138,916.1bp) from 58.7% of the events; the 3 majors carry
+12.42%.** Per year, base cost: majors 2024 +15.48bp / 2025 +4.18bp; alts 2024
++64.83bp / 2025 +29.77bp. Under x1.5: majors +11.18 / **-0.12**; alts +60.54 /
++25.47. So on the surface the alts look like the stable half. **The long/short
+decomposition shows that is an artifact of two sign-inverted legs cancelling:**
+
+```
+                        2024 mean      2025 mean      (base cost)
+  ALTS  LONG  (n=1277)   +183.57bp       -2.10bp   <-- alt long edge GONE in 2025
+  ALTS  SHORT (n=1332)    -48.19bp      +60.53bp   <-- alt short edge sign-flips
+  MAJORS LONG (n= 915)    +58.56bp      +28.19bp
+  MAJORS SHORT(n= 924)    -24.94bp      -20.72bp   <-- negative in BOTH years
+  ALL   LONG  (n=2192)   +133.42bp      +10.97bp
+  ALL   SHORT (n=2256)    -38.78bp      +26.88bp
+  (x1.5: ALTS LONG +179.28 -> -6.40; ALTS SHORT -52.48 -> +56.23)
+```
+
+**Every leg except majors-long sign-flips between the two years.** The 2024
+headline is a long-alt capture (+183.57bp/event on 612 alt-long events, in the
+year alts ran); in 2025 that same leg is -2.10bp (-6.40 under x1.5) and what
+keeps c7's 2025 above water is the alt SHORT leg, which was -48.19bp in 2024.
+No leg of this strategy is stable across the two dev years.
+
+Stage-A per-year confirmation for the 4 survivors (gross 72h mean, from the
+frozen `a_s8_{SYM}_*.json`): SUI 68.40 -> 30.16 (-56%); NEAR 45.91 -> 11.47
+(-75%); BNB 61.93 -> 4.35 (-93%); WLD 125.08 -> 112.82 (-10%, the only one
+that holds). **Three of the four survivors lose 56-93% of their edge from 2024
+to 2025**, and BNB (-93%) is already net-negative in 2025 at c7's cost.
+
+**VERDICT 3: FAIL, decisively.** The 2024 outperformance is a long-alt beta
+capture in the year alts ran, not a persistent OI-surge edge. This is the exact
+mechanism behind the x1.5 leg's negative 2025 (-5.29% blended / -6.80%
+uniform-5bp) that task 10 flagged.
+
+--- ANALYSIS 4: SIGNAL OVERLAP WITH THE LIVE INCUMBENT (Gate-4 scheduling) ---
+
+c7 contains c3's exact 3 majors with the **identical** signal (`s8_events`) and
+**identical** exit (E1 @ 288 bars): the c7 strategy slot is literally
+`CompositeC3(symbols=C7_UNIVERSE, horizon_bars=288)`. Overlap is therefore not
+"correlated" -- it is **100% event-for-event identical** on BTC/ETH/SOL. Only
+the sizing weight differs (1/3 each in c3, 1/7 each in c7).
+
+Measured exposure (c7 base run, dev window ~70,175 15m bars):
+
+```
+  1839 of 4448 c7 events (41.3%) fall on c3's 3 majors
+  BTCUSDT in-position 65,290 bars = 93.0% of the dev window
+  SOLUSDT in-position 65,428 bars = 93.2%
+  ETHUSDT in-position 65,923 bars = 93.9%
+  >=1 major in position on 69,288 bars = 98.7% of the dev window
+```
+
+Because a 72h hold is re-entered almost continuously, each major is in position
+~93% of the time. **Running c7 alongside the live M6 c3 testnet slot would put
+double, perfectly-correlated exposure on the same three symbols for ~99% of all
+bars** -- that is levering the existing c3 book by ~1.6x on the majors (3/7 of
+c7's notional stacked on top of c3's full notional), while adding four alts, not
+diversifying. **VERDICT 4: FAIL as a concurrent slot.** If c7 were ever
+promoted, it would have to REPLACE c3 in the single slot, never run beside it;
+and any such replacement would need its own gate-4 clock from day 0, discarding
+M6's accumulated testnet days.
+
+--- ANALYSIS 5: SELECTION-BIAS ACCOUNTING (multiple comparisons) ---
+
+The selection funnel: 31 legacy-store symbols -> top-15 by turnover (task 2,
+parameter-free, no debt) -> 12 alts tested at stage A (task 4) -> **4 survived**.
+cond_c (n >= min events) passes for all 12 (n = 536-724), so the gate is
+effectively **two** conditions: `mean_bp >= 10bp` AND `2024 > 0 AND 2025 > 0`.
+That is **12 hypotheses tested with no correction.**
+
+Per-symbol standard error of the 72h mean, derived from each symbol's own
+frozen stage-A table as se = |mean_bp| / |t_stat|:
+
+```
+  symbol      n   mean_bp  t_stat  se(mean)     2024     2025   gate
+  ADAUSDT   630   -49.98   -1.36     36.84    -43.20   -56.06   fail
+  AVAXUSDT  622    24.54    0.73     33.46     -7.59   +57.09   fail
+  BNBUSDT   637   +32.28   +1.64     19.68    +61.93    +4.35   PASS
+  DOGEUSDT  678   -33.73   -0.78     43.49   -112.18   +46.59   fail
+  ENAUSDT   536   -53.97   -1.00     53.81   -142.25   +23.20   fail
+  LINKUSDT  612   -27.13   -0.81     33.55     +4.95   -54.73   fail
+  LTCUSDT   689   -13.18   -0.49     27.17    +26.37   -53.08   fail
+  NEARUSDT  724   +27.74   +0.74     37.31    +45.91   +11.47   PASS
+  SUIUSDT   643   +49.31   +1.15     42.90    +68.40   +30.16   PASS
+  TIAUSDT   635   +59.08   +1.49     39.71     -4.03  +125.25   fail
+  WLDUSDT   605  +118.54   +2.03     58.44   +125.08  +112.82   PASS
+  XRPUSDT   566   -17.04   -0.44     38.68    -25.83    -9.46   fail
+```
+
+Monte-Carlo under H0 (true edge = 0 for every alt; each symbol's year means
+drawn ~ N(0, se*sqrt(2)) using its OWN observed se; total mean = average of the
+two years; gate = mean >= 10bp AND both years > 0; 10,000 draws/symbol,
+seed 20260827):
+
+```
+  P(pass | H0) per symbol = 0.212 - 0.249  (ENA .2487, NEAR .2438, WLD .2433,
+    SUI .2431, TIA .2406, XRP .2405, DOGE .2379, ADA .2373, AVAX .2350,
+    LTC .2350, LINK .2337, BNB .2124)
+  EXPECTED number of the 12 alts passing BY CHANCE ALONE = 2.85
+  OBSERVED passes = 4
+  P(>= 4 of 12 pass | H0) = 0.3125     (Poisson-binomial MC, 200k draws)
+```
+
+**Observing 4 of 12 survivors is statistically indistinguishable from pure
+noise (p = 0.31).** The gate's own structure guarantees ~24% pass-through per
+symbol under a true null, because with se = 20-58bp a 10bp mean floor is a
+fraction of one standard error and the both-years condition is close to two
+coin flips.
+
+Are the survivors' large means (SUI +49, WLD +118, NEAR +28, BNB +32bp)
+evidence of real edge, or right-tail selection? **Right-tail selection.** Their
+t-statistics are 1.15, 2.03, 0.74, 1.64. A Bonferroni threshold at alpha = 0.05
+over 12 comparisons requires |t| ~ 2.87; a Benjamini-Hochberg FDR pass at
+alpha = 0.10 requires the smallest p to beat 0.10/12 = 0.0083 (|t| ~ 2.64).
+**Not one of the four survivors clears either bar** -- the best, WLDUSDT at
+t = 2.03 (nominal p ~ 0.043), is exactly the kind of single 2-sigma reading that
+appears with ~40% probability somewhere in a family of 12 pure-noise tests. The
+observed means are precisely the magnitude the right tail of a mean-zero
+distribution with se 20-58bp produces when you keep the top third of 12 draws.
+
+**VERDICT 5: FAIL.** The multiple-comparisons debt is unpaid and large: 12
+uncorrected hypotheses, expected 2.85 chance passes, observed 4, p = 0.31, zero
+survivors individually significant after correction. **U* is a right-tail
+selection, not a discovered universe.** And because the 4 alts carry 87.58% of
+c7's return (Analysis 3), that unpaid debt sits directly under the entire
+headline.
+
+--- SUMMARY OF VERDICTS ---
+
+| # | Analysis | Verdict |
+|---|----------|---------|
+| 1 | Per-symbol x per-year decomposition | **FAIL** -- 3/7 (base) and 4/7 (x1.5) negative in 2025; WLD alone 47.9%, WLD+SUI 66.7%; BTC & SOL contribute ~0 / negative |
+| 2 | Concentration (c5 metric) | **PASS** on the frozen c5 threshold (top-5 29.92% vs c5's 164.9%; stage-A top5 shares 6.0-12.9% in c3's healthy band) -- **but FAIL on episode structure**: top-20 = 80.94% of net from only 10 episodes, 2 WLD episodes = 42.09% |
+| 3 | 2024/2025 asymmetry | **FAIL** -- alts = 87.58% of net; alt LONG +183.57bp (2024) -> -2.10bp (2025); alt SHORT -48.19 -> +60.53; 3 of 4 survivors lose 56-93% of edge YoY |
+| 4 | Overlap with live c3 | **FAIL as a concurrent slot** -- 100% event-for-event identical signal+exit on the 3 majors, >=1 major in position 98.7% of bars; c7 beside c3 = ~1.6x levering the same book, not diversification |
+| 5 | Selection-bias accounting | **FAIL** -- 12 uncorrected hypotheses, E[chance passes] = 2.85, observed 4, P(>=4 given H0) = 0.31; no survivor significant after Bonferroni/BH |
+
+--- RECOMMENDATION: (B) DO NOT SPEND THE HOLDOUT ON c7 ---
+
+**Single strongest justification:** the U* universe that produces 87.58% of
+c7's return is not a discovered edge -- it is the right tail of 12 uncorrected
+coin flips. Under an explicit no-edge null calibrated to each alt's OWN observed
+standard error, the task-4 gate passes 2.85 alts by chance; it passed 4
+(P(>=4 given H0) = 0.31), and not one of SUI/WLD/NEAR/BNB survives a Bonferroni
+or BH correction over the family of 12 (best t = 2.03 vs a required ~2.87/~2.64).
+Spending the one-shot holdout on c7 would be spending it to test a selection
+artifact.
+
+Justification against the frozen precedents:
+
+- **vs c2 (PASSED gates 1/2, then FAILED holdout):** c2's audit found "strong in
+  aggregate, carried by top-5 episodes = 67% of gross, 2024 +14,903bp vs 2025
+  +274bp". c7 reproduces that shape one level up: top-20 = 80.94% of net from
+  10 episodes, 2 WLD episodes = 42.09%, and the leg that produced 2024
+  (alt-long +183.57bp) is -2.10bp in 2025. c2 is the precedent for exactly this
+  failing on holdout, and it did.
+- **vs c5 (DISQUALIFIED pre-holdout on this audit):** the user's c5 ruling cited
+  three grounds -- concentration (165% top-5), single-symbol dependence, and
+  mining debt. c7 **clears the concentration ground** (29.92%, honestly
+  reported above, better than c3's own 80.31%) but **fails the other two even
+  harder**: single-symbol dependence is worse in kind (WLD = 47.88% of net, and
+  dropping WLD+SUI leaves 33.27% of the strategy), and c5's "mining debt (16
+  examined -> 3 survivors)" has a direct, larger analogue here in the
+  12-alts-tested/4-survived funnel with a measured chance-pass expectation of
+  2.85. The c5 ruling's own logic, applied consistently, removes c7.
+- **vs c3 (PASSED with a healthy profile):** c3's qualifying profile was BOTH
+  years positive in BOTH legs -- re-confirmed this batch in
+  `c_c3_20260827_194550.json` (base +14.86/+28.94, x1.5 +11.69/+21.49, all four
+  positive). c7's x1.5 leg is **negative in 2025** (-5.29% blended, -6.80%
+  uniform-5bp -- reproduces under both cost specs, so not a calibration
+  artifact). On the standard the incumbent actually met, c7 does not qualify;
+  its only advantage is a headline total return concentrated in one year, one
+  direction, and two coins.
+
+Rejected alternatives, stated explicitly so they are not revisited informally:
+
+- **(A) request holdout authorization** -- rejected. The holdout is one-shot and
+  already burned twice (2/inf); spending shot 3 on a candidate whose selection
+  is p=0.31-consistent with noise and whose x1.5 2025 is already negative in
+  sample is the worst available use of it.
+- **(C) further dev-window analysis** -- rejected as a *recommendation*, and the
+  obvious C-variants are named here as PROHIBITED, not merely unattractive:
+  re-running c7 restricted to {ETH, SUI, WLD} (the only 3 both-years-positive
+  symbols under x1.5), or dropping WLD to "check robustness" and keeping
+  whatever survives, would be post-hoc universe selection conditioned on
+  results already seen -- the same class of move the S11 grid amendment at the
+  top of this ledger already ruled prohibited. No dev-window analysis can repay
+  the multiple-comparisons debt; only a pre-registered, correction-aware
+  re-test on data not yet used could, and that is a new research line, not a
+  Task-12 holdout.
+
+Recommended disposition: **c7 candidacy TERMINATED pre-holdout (c5 treatment,
+not retained).** The live M6 c3 testnet slot is unaffected -- it continues its
+gate-4 clock; nothing in this audit touches c3's own frozen qualification.
+Holdout consumption stays at **2/inf**. Task 12 remains FORBIDDEN absent an
+explicit user override of this recommendation.
+
+Scratch analysis scripts were written to the system temp scratchpad and are NOT
+committed; every input they read (`a_s8_*.json`, `c_c7_*.json`,
+`c_c3_20260827_194550.json`, legacy parquet klines/OI) is already frozen and
+on record, so all numbers above are reproducible from the recorded method.
