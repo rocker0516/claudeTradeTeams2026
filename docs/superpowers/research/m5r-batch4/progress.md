@@ -264,3 +264,126 @@ stage B.
 Output JSONs (autotrader `data/research/`): `b_s8_e1_20260827_003324.json`,
 `b_s8_e2_20260827_003333.json`, `b_s8_e3_20260827_003342.json`,
 `b_s8_e4_20260827_003352.json`, `b_s8_e5_20260827_003401.json`.
+
+== C7 GATES 1/2 (task 10) ==
+Ran c7 (S8U universe composite: BTCUSDT, ETHUSDT, SOLUSDT, SUIUSDT, WLDUSDT,
+NEARUSDT, BNBUSDT -- the U* frozen set from task 4) dev-window (2024-01-01
+.. 2025-12-31) gate 1/2 backtest, plus a uniform-5bp cost-sensitivity
+re-run:
+```
+./.venv/Scripts/python.exe scripts/run_research.py --stage c --strategy c7 --window dev
+./.venv/Scripts/python.exe scripts/run_research.py --stage c --strategy c7 --window dev --uniform-cost-bp 5.0
+```
+Runs already executed by the controller before this task; this entry only
+reads and records the resulting JSONs. No backtest was re-run.
+
+Output JSONs (autotrader `data/research/`):
+- `c_c7_20260827_224158.json` -- blended-cost run (`base_cost_effective_fee
+  = 0.0004292857142857143` = 4.292857bp/side; base leg + x1.5-cost leg)
+- `c_c7_20260827_224502.json` -- uniform-5bp sensitivity run
+  (`base_cost_effective_fee = 0.0005` = 5bp/side, confirmed)
+- `c_c3_20260827_194550.json` -- the c3 regression re-run the controller
+  performed alongside c7 (frozen canonical majors-only strategy,
+  `base_cost_effective_fee = 0.000335` = 3.35bp/side blended), used here as
+  the majors-only comparison baseline.
+
+All numbers below verified directly against the three JSONs (not taken from
+any pre-computed summary).
+
+**Full results table** (dev window 2024-01-01..2025-12-31):
+
+| run                     | leg    | return_pct | 2024 return | 2025 return | max_dd   | n_trades | turnover_x | n_dd_stop_episodes |
+|-------------------------|--------|-----------:|-------------:|-------------:|---------:|---------:|-----------:|:-------------------:|
+| c7 blended (4.292857bp) | base   | **+153.6126%** | +139.6746% | **+5.8154%**  | 21.6047% | 3464 | 407.70 | 0 |
+| c7 blended (4.292857bp) | x1.5   | +109.2218% | +120.9056% | **-5.2890%** | 22.4953% | 3484 | 406.69 | 0 |
+| c7 uniform-5bp          | base   | +141.1271% | +133.3617% | +3.3276%     | 21.9534% | 3471 | 407.41 | 0 |
+| c7 uniform-5bp          | x1.5   | +98.0886%  | +112.5307% | **-6.7953%** | 22.4460% | 3485 | 406.40 | 0 |
+| c3 canonical (majors)   | base   | +48.1081%  | +14.8616%  | +28.9448%    | 27.3660% | 1505 | 401.97 | 1 |
+| c3 canonical (majors)   | x1.5   | +35.6876%  | +11.6874%  | +21.4887%    | 27.4280% | 1517 | 401.35 | 1 |
+
+Warmup / data-quality notes: c7 shows `n_insufficient_history = 672` on
+both blended and uniform-5bp runs, both legs (identical across all four c7
+result blocks) -- consistent, deterministic warmup exclusion, not a
+per-run artifact. c7 shows `n_dd_stop_episodes = 0` across all four legs
+(no drawdown-stop episode ever triggered in this universe/window), in
+contrast to c3 which hit exactly 1 dd-stop episode on each leg (base:
+2024-02-21 ts 1708539300000; x1.5: 2024-02-21 ts 1708524900000) despite a
+*larger* nominal max_dd number -- i.e. c3's drawdown path crossed the stop
+threshold at some point even though its reported max_dd (27.37%/27.43%) is
+close in magnitude to c7's (21.60%/22.50%); c7's dd path apparently stayed
+under the episodic-stop trigger throughout even while accumulating a
+comparable peak-to-trough number. This distinction (peak dd magnitude vs.
+whether an episodic stop actually fired) is recorded as-is, not
+interpreted further here.
+
+**Majors-only (c3) comparison and marginal-contribution analysis**
+
+Frequency gain: c7 n_trades / c3 n_trades = 3464 / 1505 = **2.302x** (base
+leg); 3484 / 1517 = 2.297x (x1.5 leg). turnover_x is nearly flat across all
+three strategies (~401-408), so the frequency gain is coming from trading
+the 7-symbol composite more often per unit of turnover-normalized
+activity, not from a turnover blow-up.
+
+Return delta (c7 blended base vs. c3 base): +153.6126% - 48.1081% =
+**+105.5045 pp** (c7's total return is 3.19x c3's on a level basis). x1.5
+leg: +109.2218% - 35.6876% = **+73.5342 pp** (3.06x).
+
+Drawdown delta: c7 base max_dd 21.6047% vs. c3 base 27.3660% = **-5.7613
+pp** (c7 lower/better). x1.5 leg: 22.4953% vs. 27.4280% = **-4.9327 pp**
+(c7 lower/better). On raw max_dd, c7 is both higher-return and lower-dd
+than c3 -- but see the dd-stop-episode asymmetry noted above, and the
+GATE ADJUDICATION NOTE below on the 2024/2025 return split, before reading
+this as an unambiguous improvement.
+
+Marginal-contribution headline: c7 trades ~2.3x more often than c3 (majors
+only) at flat turnover, for +105.5pp more dev-window return on the base
+leg (+73.5pp on x1.5) and a nominally *lower* max_dd -- a large positive
+alt contribution by every total-return metric the harness checks.
+
+---
+
+**GATE ADJUDICATION NOTE -- UNRESOLVED, REQUIRES USER RULING (most
+important part of this entry, do not skip)**
+
+The harness's automated Gate 1/2 check (see each JSON's `"gate"` block)
+only tests **TOTAL return > 0** for the dev window -- both c7 legs pass
+this mechanically (`gate1_dev_positive: true`, `gate2_dev_1p5x_positive:
+true` in both `c_c7_20260827_224158.json` and
+`c_c7_20260827_224502.json`). But the frozen M5-R protocol's actual Gate 1
+wording is **"dev base 兩年皆正"** (both years positive) and Gate 2 is
+**"×1.5 仍正"** -- and it is ambiguous from the wording alone whether Gate
+2's "仍正" (still positive) is meant on the same both-years basis as Gate
+1, or only on the total-return basis the harness actually implements.
+Recording precisely, without resolving it:
+
+(a) **c7's base leg** has both years positive: 2024 +139.6746%, 2025
+    +5.8154%. Gate 1 PASSES under either reading (total-return or
+    both-years).
+
+(b) **c7's x1.5 leg** has 2025 **NEGATIVE**: -5.2890% under blended cost,
+    and -6.7953% under the uniform-5bp sensitivity run -- i.e. the sign
+    flip is not a cost-calibration artifact, it reproduces under both cost
+    specifications. Gate 2 PASSES on the total-return reading (harness's
+    mechanical check, since +109.2218%/+98.0886% total > 0) but **FAILS**
+    on a both-years-positive reading (2025 is negative in the x1.5 leg
+    under both cost runs).
+
+(c) **c3 precedent**: per the batch-3 record, c3's frozen canonical result
+    had BOTH years positive in BOTH legs (base and x1.5) -- confirmed
+    again in this batch's regression re-run
+    (`c_c3_20260827_194550.json`): base 2024 +14.8616%/2025 +28.9448%,
+    x1.5 2024 +11.6874%/2025 +21.4887%, all four values positive. c7's
+    x1.5 leg is therefore a **materially weaker result than the incumbent
+    on the both-years standard**, despite c7's much larger headline total
+    return.
+
+(d) This is an **UNRESOLVED ADJUDICATION** -- this entry does NOT decide
+    whether c7 passes Gate 2. That ruling belongs to the user. Separately,
+    flagging for Task 11: the extreme 2024/2025 asymmetry on c7's base leg
+    (+139.6746% vs. +5.8154% -- almost all of the two-year return realized
+    in a single year) is a **concentration red flag** matching the
+    c2/c5 fragility shape from earlier M5-R batches (a result that reads
+    as strong in aggregate but is carried almost entirely by one year's
+    performance). Task 11's evidential-quality audit MUST examine this
+    concentration pattern before any holdout authorization is requested for
+    c7 -- it is not sufficient to cite the total-return headline alone.
