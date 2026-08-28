@@ -83,3 +83,5 @@
 **乾淨重啟（2026-08-28 14:59 +0800）**：精準停止 supervisor 與 daemon（未用廣域 kill）→ `scripts/_close_all_testnet.py` 平掉 ETHUSDT −0.13，殘留部位 0 → 舊 snapshot（含幻影 ETHUSDT exposure +1.0）歸檔為 `data/state/paper_state.json.pre-oms-fix.bak` → 由 `run_shadow.ps1` supervisor 重啟。boot_ready `positions: {}`、equity 977.77。
 
 **門檻 4 時鐘歸零重算**：先前 8/26 10:06 起算的整段運行**全部作廢**——執行層在該期間無法翻倉/減倉/平倉，插槽並未真正在跑策略，先前「排除 8/27 空白日、順延至 2026-09-10」的裁決一併失效。**新 day 0 = 2026-08-28（UTC），14 天評估最早 2026-09-11。** 判定有效日的標準加嚴：除了「當日有決策」，還須「無 intent/position 背離」——巡檢腳本已加入該檢查。
+- **入金重新定錨（2026-08-28 16:15 +0800 / 08:15 UTC）**：使用者把 testnet 錢包補回 1000（實際 1000.6973）。daemon 當時的基準仍是 `day_base` 977.77／`peak_equity` 977.99，若不處理，下一根 bar 會把 **+22.93 的入金當成獲利**，污染 day 0 的損益與回撤基準。處置：精準停 supervisor＋daemon（未用廣域 kill）→ 舊 snapshot 歸檔為 `paper_state.json.pre-topup.bak` → 重啟。boot_ready 08:15:09 UTC，**equity 1000.7093、零部位**，基準已對齊。**通則：任何外部入金/出金後都必須重啟 daemon 重新定錨**，否則 equity 變動會被記為策略損益。
+- **巡檢腳本同步更新**：門檻 4 帳務改為新時鐘（day 0 = 2026-08-28、最早評估 2026-09-11、無空白日）；「空白日形成中」的判定改以**距上次 boot 的時數**衡量（>18h 無訊號轉換才告警），而非 UTC 午夜起算——c3 是低頻策略（72h 持倉、三幣每天約 2 筆），數小時無決策屬正常；重啟 churn 門檻放寬到 >2 次（今日兩次為刻意操作）。
