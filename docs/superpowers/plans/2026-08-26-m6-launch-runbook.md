@@ -63,3 +63,23 @@
 - **事故：2026-08-27 公網 IPv4 全斷，daemon 空轉整日（UTC 8/27）**。根因：本機公網 IPv4 完全不通、IPv6 正常（內網閘道 192.168.1.1 ping 得到，8.8.8.8／1.1.1.1 不通）。因 `api.bybit.com`／`fapi.binance.com`／`discord.com` 皆**只有 A 記錄無 AAAA**，REST 下單、對帳、OI 輪詢、Discord 告警全掛；而 `stream.bybit.com` 有 IPv6 → WS 存活、K 線照收，形成「daemon 活著但零決策」的症狀。時間軸（UTC）：00:04:56 首次 oi_poll_error → 18:33:32 daemon 死亡（無 supervisor 拉起）→ 使用者重啟路由器 → 18:50:04 daemon 由 `scripts/run_shadow.ps1` 重新啟動並 boot_ready。UTC 8/27 全日 signal=0/risk=0/trade=0（8/26 為 signal=3，有效日）。重啟後 boot 序列健康：OI 回補 3×8624、以交易所為準認領 ETHUSDT −0.13、warmup 12 筆、**post-boot 零錯誤**、Discord 告警恢復。權益 1020.97（8/26 boot）→ 970.96（8/28 boot），斷線期間 −50.01 USDT／−4.9%（ETH 空單無風控看管地扛過整段）。
 - **門檻 4 時鐘裁決（使用者，2026-08-28）：排除空白日重算**。UTC 8/27 為空白日（零決策），不計入 14 天。**評估最早日由 2026-09-09 順延為 2026-09-10**。原則入帳：任何「daemon 在線但全日零決策」的 UTC 日一律排除、時鐘順延，逐日以 journal 的 signal/risk/trade 筆數判定。注意 8/28 08:20 的排程 parity 會評 UTC 8/27（空白日），其失敗／零一致率為預期，不代表 bug。
 - **防再犯（2026-08-28）**：daemon 改由 `scripts/run_shadow.ps1` supervisor 啟動（含單一實例守衛＋自動重啟迴圈）——8/27 死亡後無人拉起，正是缺這一層。診斷法已入記憶（IPv4/IPv6 分家測試）。
+
+---
+
+## 執行層缺陷與插槽重啟（2026-08-28）
+
+**發現經過**：使用者指出「8/26 14:00 UTC 後 signal journal 零筆 transition，帳戶掛著違反策略意圖的部位——這已經不是插槽在跑策略」。查證屬實並揭出兩個獨立的執行層缺陷（完整診斷：`.superpowers/oms-diagnosis-2026-08-28.md`）。
+
+**Bug B（致命）**：`risk.adjudicate` 會把「本根 bar 無訊號、但持有部位」的幣以其**當前部位名目**注入 adjudicated（語義為「維持部位」），`OmsAdapter.apply` 再把它當真目標 `set_target` 發出。三幣的 15m bar 相隔約 1 秒落地，converge 迴圈睡 5 秒——所以 2026-08-26 12:59:59 的 ETHUSDT 翻多目標（+339.34）在 **317 毫秒**後就被下一個幣的靜默 bar 重新釘回自己空單的名目，converge 從此永遠看到 diff==0。**後果：系統可以從空手開倉，但永遠無法翻倉、減倉或平倉。** 11:14 與 14:00 兩次成功只因當時該幣空手（空手不會被注入）。證據：journal、以專案自身程式碼重跑 adjudicate/apply/converge、以及 order link id 序號每輪跳 2（證明 ETH 每輪都選 `none`）。
+**修法**：`report_passthrough=True` 回報「被合成且未被任何規則修改」的符號集，`OmsAdapter.apply` 對其跳過 `set_target`。**opt-in by construction**——backtest/guardian/PaperAdapter 均不傳此旗標，故共用 risk 層對研究的輸出逐位元不變（c3 dev 已重驗：base +48.1081%／×1.5 +35.6876%，逐位一致）。被規則修改過的合成目標（kill/halt/dd flatten/cap clip）仍照常發布，保護行為不受影響。
+
+**Bug A（4843 次 SOLUSDT converge_error）**：與 lot filter／Decimal 無關。8/26 21:54 一筆外部成交打平 SOL，converge 重新掛單，`place_order` POST 逾時後 OrderState 依設計留在 `status="pending"`，而 `pending` 屬於 `LIVE_STATUSES`，60 秒輪詢兜底當時亦已失效 → ghost order 永存。30 秒後 `replace_with_market` 的 `cancel_order` 只包 `except BybitError`，`asyncio.TimeoutError` 遂逸出到 converge 迴圈最外層。每 15 秒重複，共 22 小時，直到程序重啟才止。`cancel_order ok=false` 次數與 converge_error 完全 1:1（489/489、4354/4354）。
+**修法**：兩處 `cancel_order` 補 `except Exception` 並以 `error_fields()` 記錄 `cancel_uncertain`（與 `_place_and_track` 對稱）；新增 `Config.pending_order_ttl_sec`（240s）為卡死的 pending 訂單設 TTL；新增每幣指數退避（3 次失敗、15s 起、300s 上限）。
+
+**Bug C**：五個記錄點用 `str(e)`，而 `asyncio.TimeoutError` 的 `str()` 是空字串——4843 次失敗全部沒留下線索。改記 `repr(e)`＋型別＋節流過的 traceback。
+
+**驗證**：全套件 921 passed（871→921，+50 筆新測試）；c3 凍結數字回歸逐位一致。commits `82045f8`（C）、`27e7a20`（A+B）。
+
+**乾淨重啟（2026-08-28 14:59 +0800）**：精準停止 supervisor 與 daemon（未用廣域 kill）→ `scripts/_close_all_testnet.py` 平掉 ETHUSDT −0.13，殘留部位 0 → 舊 snapshot（含幻影 ETHUSDT exposure +1.0）歸檔為 `data/state/paper_state.json.pre-oms-fix.bak` → 由 `run_shadow.ps1` supervisor 重啟。boot_ready `positions: {}`、equity 977.77。
+
+**門檻 4 時鐘歸零重算**：先前 8/26 10:06 起算的整段運行**全部作廢**——執行層在該期間無法翻倉/減倉/平倉，插槽並未真正在跑策略，先前「排除 8/27 空白日、順延至 2026-09-10」的裁決一併失效。**新 day 0 = 2026-08-28（UTC），14 天評估最早 2026-09-11。** 判定有效日的標準加嚴：除了「當日有決策」，還須「無 intent/position 背離」——巡檢腳本已加入該檢查。
