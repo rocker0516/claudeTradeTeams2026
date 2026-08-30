@@ -89,3 +89,50 @@
   **防再犯（已完成）**：註冊 Windows 排程工作 **`autotrader-m6-daemon`**——登入時觸發、執行 `run_shadow.ps1`、不限執行時間、失敗自動重試 3 次（間隔 1 分）、`StartWhenAvailable`。註：`-AtStartup` 觸發需管理員權限（本機拒絕），故改用 `-AtLogOn`；代價是需登入才會啟動。若要真正的開機即啟，需以系統管理員身分改註冊為 `-AtStartup`。單一實例由 `run_shadow.ps1` 自身的守衛保證，與排程重複觸發不衝突。
 - **修復生效實證（2026-08-28 clean run，13.5 小時）**：3 次訊號轉換全部成交——14:59 ETH→+1.0（Buy 0.13）、15:30 BTC→+1.0（Buy 0.004）、**16:29 BTC→−1.0 翻空（Sell 0.008 = 平多兼開空）**。第三筆正是 Fix B 前系統永遠做不到的翻倉動作。重啟後 boot 認領 ETH +0.13／BTC −0.004，與策略意圖 `{BTC:-1.0, ETH:+1.0, SOL:0.0}` **完全一致，零背離**。equity 1000.71 → 1005.55。
 - **待觀察：maker 成交率 0%**。這三筆成交全是 taker。凍結成本模型假設 70% maker／30% taker＝單邊 3.35bp；若實際長期是 100% taker，單邊成本約 6.5bp（近乎兩倍），會直接侵蝕 c3 的 edge。門檻 4 評估時**必須把實際 maker 率與實現成本列為判準之一**，不能只看報酬率。
+
+- **巡檢腳本入庫＋背離檢查修復（2026-08-30）**：巡檢腳本原本只存在於某個對話 session 的暫存目錄，隨時會被清掉；已移入 `autotrader/scripts/m6_health.py`。移入時發現**背離檢查自 8/29 起就靜默失效**：`held` 取自「當日 system journal 的最後一筆 `testnet_boot_ready`」，而最後一次開機是 8/29 02:08 UTC，故 8/30 的檔案裡沒有 boot 事件 → `boot=[]` → `held=None` → `if held is not None` 這個守衛**跳過整段比對且不拋錯**，報告照樣印 `ALARMS: none`。這正是 Bug B 當初藏身的形狀（所有指標全綠，因為唯一比對意圖與現實的檢查沒在跑），只是這次是檢查本身壞掉。同樣失效的還有重啟 churn 與「距上次 boot 時數」兩項。
+  **修法**：`held` 改由**交易所**直接查（`BybitPrivate.get_positions`，權威來源），不再依賴 boot 事件快照——boot 快照在策略一交易就過期，且無重啟的日子根本不存在；查詢失敗時發 `EXCHANGE QUERY FAILED, divergence UNCHECKED` 警報而非靜默跳過；boot 事件改掃最近 4 天的 journal 檔。另加 exit code（0 綠／1 有警報）、`--discord`（只在有警報時發）、`--state`（可對假想 intent 乾跑）。
+  **驗證**：以 doctored intent 注入三種背離（BTC 反向、ETH 孤兒倉、SOL 缺倉），三條分支全部觸發且 exit=1；真實狀態下 exit=0、Discord 靜默。當下實測無背離——intent `{BTC:-1.0, ETH:-1.0, SOL:0.0}` vs 交易所 `ETH -0.13 / BTC -0.004 / SOL flat`，equity 1005.07。
+  **教訓**：靜默跳過的守衛比崩潰更危險——崩潰會被 `except` 抓到並告警，跳過不會。監控自身也需要「檢查有沒有真的在檢查」的證據，故報告現在會明印 `divergence: CHECKED`。
+
+---
+
+## 強平串連事故與時鐘第三次歸零（2026-08-30）
+
+**發現經過**：30 分鐘定時巡檢發現 equity 1002.61 → 908.78（−9.36%），但巡檢本身報 `ALARMS: none`——又一次假綠燈。查交易所 `execution/list` 才看到 `execType=BustTrade`。
+
+**事故本體**：SOLUSDT 在 **34 秒內被強制平倉三次**。
+```
+18:57:25  Buy 3.2 @115.55  BustTrade   -33.85
+18:57:41  Sell 1.4 @105.13 Trade        ← OMS 立刻重建空單
+18:57:49  Sell 1.7 @105.13 Trade
+18:57:50  Buy 3.1 @115.64  BustTrade   -32.84
+18:57:58  Sell 3.1 @105.16 Trade        ← 再重建
+18:57:59  Buy 3.1 @115.67  BustTrade   -32.84
+18:58:17  Sell 2.9 @105.16 Trade        ← 又重建
+```
+已實現 **−99.54**（與錢包 `cumRealisedPnl` 變化吻合），約帳戶 10%。訊號 journal 當日僅 2 筆 transition（10:59 ETH、15:30 SOL），**策略從未要求平倉**——18:57 的所有動作都發生在執行層以下。
+
+**根因（缺陷 1）：交易所 symbol leverage 從未被設定。** 強平價 115.67 ÷ 進場價 105.16 = 1.0999——帳戶跑在 Bybit 預設 **10x**，空單破產價就在進場價 +10%，測試網薄盤一道 10% wick 即歸零。`config.yaml` 的 `risk.leverage_cap: 3.0` 是**風控層的名目上限**（`risk.py:_rule_leverage_cap` 只把 targets 總和裁到 3×equity），與交易所的保證金倍數是兩回事，程式碼裡從來沒有任何地方呼叫過 `/v5/position/set-leverage`。**此缺陷會原封不動帶到主網**。
+
+**根因（缺陷 2）：強平後無斷路器。** 每次強平後部位歸零，converge 看到空手＋策略意圖仍是 −1.0，於是照常重建同一個空單，送回同一個絞肉機。三次之間隔 25 秒與 9 秒。最後不是被本系統擋下，而是 Bybit 用 `estimated will trigger liq` 拒單才停（18:57:24 的 `alert` 事件）。**此缺陷在主網行為完全相同**。
+
+**為什麼本機毫無痕跡**：`PRIVATE_WS_TOPICS` 只訂閱 `order`/`position`/`wallet`，這三個 topic **都不帶 `execType`**，所以強平與一般平倉在本機無法區分，signal/risk/trade/order journal 全部沒有任何強平紀錄。
+
+**不是第一次**：往回查 `execution/list`，`BustTrade` 早已發生過——8/26 09:47（SOL 10.7 @109.39）、8/27 05:54（SOL 3.5 @106.16）。**8/27 那筆意味著 runbook 先前把當日 −50.01 USDT 全歸因於「ETH 空單無看管扛過斷線」是不完整的**，其中含一筆 SOL 強平。
+
+**修法**（commits 待提交）：
+- `scripts/_set_leverage.py`：把三檔 symbol leverage 設為 `risk.leverage_cap`（=3），使交易所容量恰好等於風控層自身上限（不可能造成拒單），破產價由 +9.5% 推到 **+33%**。已套用：SOL 115.09→139.51、ETH 2706.85→3281.03、BTC 86871.9→105299.3。leverage 設定 persist 於帳戶，不隨重啟消失。設 1x 不可行——插槽設計 1/3×3 幣＝100% equity，1x 時 IM 等於全部名目而超過 equity。
+- `bybit_private.py`：訂閱 `execution` topic；新增 `ExecutionUpdate`（`exec_type` 保留 Bybit 原始字串不正規化）與 parser 分支。
+- `oms.py`：`is_liquidation()`（`BustTrade`/`AdlTrade`）；`_handle_execution_update` 寫 journal ＋首次發 Discord 告警；`_liquidation_halt` dict；`_converge_loop` 在 backoff 檢查後、任何 BBO/REST 呼叫前跳過被停的幣。**斷路器刻意設計為鈍的**：一旦某幣被強平，本程序不再 converge 它，直到人工重啟清除（in-memory，重啟即清除）。副作用需入帳：若為 `AdlTrade` 部分減倉而仍有殘倉，斷路器同時擋掉減倉路徑。
+- 測試：新增 `tests/test_oms_liquidation_breaker.py` 15 筆；全套件 936 筆 collected、exit 0。
+
+**巡檢腳本三個漏洞（同日修復）**：(a) 強平偵測——本機 journal 完全沒有強平紀錄，改查交易所 `execType == BustTrade`；(b) 回撤告警——原本只在 `dd_halve` latch **已觸發**後才報，改以即時 equity 對 peak 計算，1/3 門檻預警、2/3 升級；(c) OMS `alert` 事件——`errors(1h)` 只比對含 `error`/`failed` 的字串，而 `alert` 兩者皆不含，18:57:24 那則強平前一秒的預告因此完全隱形。另修 Windows console UTF-8 輸出（中文告警原本是亂碼）。
+
+**乾淨重啟（2026-08-30 20:18 +0800 / 12:18 UTC）**：精準停 supervisor（PID 35144）＋daemon 程序鏈（未用廣域 kill）→ 使用者全平倉並補回錢包至 1006.74（零部位、零掛單、未實現損益 0）→ 舊 snapshot 歸檔為 `data/state/paper_state.json.pre-liq.bak`。歸檔理由：舊快照 `peak_equity 1012.42` 是強平前的高點，照它重啟會讓策略一開機就背著 10% 假回撤，而 `dd_halve` 門檻是 15%。副作用入帳：快照同時存著 `entry_ts`（c3 的 72h 持倉時鐘），歸檔後三個時鐘會由回補重播重建，`IncrementalS8` seed 等價只保證**訊號**等價、不保證 entry_ts 逐位相同。
+
+**門檻 4 時鐘第三次歸零**：8/28 起算的整段運行作廢——該期間帳戶全程跑在 10x，部位隨時可被 10% wick 清空，這不是策略在跑。**新 day 0 = 2026-08-31（UTC），14 天評估最早 2026-09-14。** 取 8/31 而非重啟當日 8/30，因為 UTC 8/30 含三次強平與整段 10x 期間，且重啟已過 UTC 正午，不可能是修正後配置下的完整乾淨日。
+
+**maker 率累計**（乾淨重啟前）：6 筆成交、1 筆 maker = **16.7%**，遠低於凍結假設的 70%。唯一那筆 maker 是 8/30 15:30 的 SOL——與 `feed.py:131` 主網 BBO ／ testnet 撮合的價差正負號一致（該時刻 SOL 是唯一未穿越的一檔）。結論不變：**maker 率在本插槽量不到**，它是測試網漂移的取樣，與主網無關。
+
+**教訓**：三次事故（8/26 誤殺、8/28 執行層、8/30 強平）有同一個形狀——**巡檢只看它自己知道要看的地方**。強平不在本機 journal、`alert` 不符字串比對、回撤只在 latch 後才算，每一項單獨看都合理，合起來就是 −10% 在全綠燈下發生。可靠做法是拿**交易所的實際狀態**去對，而非相信本機紀錄的完整性；今日兩次修補（`held` 改查交易所、強平改查交易所）都是同一個方向。
